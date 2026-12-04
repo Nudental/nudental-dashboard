@@ -30,8 +30,19 @@
       "type": "d1",
       "database_id": "1c8b6b7e-2ddf-4705-9220-65c2dafcf0a3",
       "verification": "VERIFIED",
+      "top_level_metadata": {
+        "verification": "VERIFIED",
+        "observer": "Antigravity",
+        "operation": "GET /accounts/bb68903c71e87ad09ab75f89ee66c2da/d1/database/1c8b6b7e-2ddf-4705-9220-65c2dafcf0a3",
+        "observed_at_eastern": "2026-12-03T21:56:31-05:00",
+        "observed_at_utc": "2026-12-04T02:56:31Z",
+        "name": "nu-social-dashboard",
+        "num_tables": 27,
+        "file_size_bytes": 1269760,
+        "version": "production"
+      },
       "schema_verification": "ASSUMED",
-      "reason": "Read-only metadata request returned HTTP 403; no schema exported or permission expanded."
+      "reason": "Codex's earlier HTTP 403 occurred on a D1 schema-query operation; Antigravity's successful top-level metadata GET confirms name and table count only and does not establish that schema queries would succeed. Table schemas, row contents, and backup/restore coverage remain unverified; no SQL query or permission expansion performed."
     }
   ],
   "tnt": {
@@ -160,7 +171,23 @@
       "Google Ads in the broader script"
     ],
     "direct_ga4_gbp_verification": "ASSUMED",
-    "direct_ga4_gbp_reason": "No direct GA4/GBP calls found in the inspected sprint script; separate intended telemetry family must remain separate from TNT pending source confirmation.",
+    "documented_separate_collectors": {
+      "source": "C:/Users/admas/Documents/Claude handoff/Nu Dental/nu-dental-architecture-brief.md",
+      "inspected_locally_by": "Antigravity",
+      "inspected_date_eastern": "2026-12-03",
+      "host_source_verification": "ASSUMED",
+      "ga4": [
+        "google_analytics.py"
+      ],
+      "gbp": [
+        "google_performance.py"
+      ],
+      "meta": [
+        "meta_cohorts.py",
+        "sprint_telemetry.py"
+      ]
+    },
+    "direct_ga4_gbp_reason": "No direct GA4/GBP calls were found in the inspected sprint_telemetry.py, but the local marketing architecture brief documents separate direct collectors (google_analytics.py for GA4, google_performance.py for GBP, and meta_cohorts.py alongside sprint_telemetry.py for Meta). Absence of GA4/GBP calls inside sprint_telemetry.py therefore does not establish that direct GA4/GBP collection is absent. Direct on-host source/runtime verification remains unverified; keep this telemetry family separate from TNT pending on-host confirmation.",
     "tnt_ingestion_in_this_script": false
   },
   "backup_coverage": {

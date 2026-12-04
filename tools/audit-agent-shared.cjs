@@ -19,7 +19,7 @@ for(const file of files){
  for(const m of literals){if(/^(?:synthetic|test|qa[-_]|example|fake|not[-_]|placeholder|__NUDASHBOARD_)/i.test(m[2]) || (reviewedFixtureHashes[file]||[]).includes(crypto.createHash('sha256').update(m[2]).digest('hex')))reviewedSynthetic.push({file,category:'synthetic_literal'});else failures.push({file,category:'credential_literal_requires_private_review'});}
  if(name==='.env.example'&&text.split(/\r?\n/).some(l=>/^[A-Z][A-Z0-9_]*=.+/.test(l)))failures.push({file,category:'example_env_contains_value'});
  if(file.startsWith('.agent-shared/')&&!isSnapshot&&/\b(?:patient_name|patient_full_name|medical_record_number)\s*["']?\s*[:=]\s*["'][^"'\r\n]+["']/i.test(text))failures.push({file,category:'possible_patient_record_literal'});
- if((file.startsWith('.agent-shared/')||['AGENTS.md','CLAUDE.md','GEMINI.md'].includes(file))&&file.endsWith('.md')){
+ if((file.startsWith('.agent-shared/')||['AGENTS.md','CLAUDE.md','GEMINI.md','README.md'].includes(file))&&file.endsWith('.md')){
   for(const m of text.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)){let target=m[1];if(/^(?:https?:|mailto:|#)/.test(target))continue;target=target.split('#')[0];if(!fs.existsSync(path.resolve(path.dirname(absolute),target)))failures.push({file,category:'broken_local_link',target});}
  }
 }
