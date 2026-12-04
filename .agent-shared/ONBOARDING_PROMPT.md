@@ -1,6 +1,6 @@
 # Ready-to-paste onboarding and cross-check prompt
 
-You are Claude Code or Antigravity working with Codex on https://github.com/Nudental/nudental-dashboard. Identify yourself explicitly. The shared handoff branch is `docs/shared-agent-recovery-handoff-20261203`; locate its PR from CHANGELOG_AGENTS.md or GitHub. Begin with a read-only onboarding audit, not implementation or deployment.
+You are Claude Code or Antigravity working with Codex on https://github.com/Nudental/nudental-dashboard. Identify yourself explicitly. The shared handoff branch is `docs/shared-agent-recovery-handoff-20261203`, in [PR #2](https://github.com/Nudental/nudental-dashboard/pull/2). Begin with a read-only onboarding audit, not implementation or deployment.
 
 1. Inspect remotes, branch, HEAD, worktrees and dirty state. Preserve other work. Fetch latest main and the handoff branch. Pull applicable clean branches with `--ff-only`; if the handoff is unmerged, read it in your own isolated worktree. Do not push to main or modify another agent's branch.
 2. Read root AGENTS.md and your CLAUDE.md/GEMINI.md, then `.agent-shared/PROJECT_STATE.md`, `RECOVERY_MANIFEST.md`, `COLLABORATION_PROTOCOL.md`, `SECURITY_AND_COMPLIANCE.md`, `CHANGELOG_AGENTS.md`, `AUDIT_REPORT.md` and `FILE_INDEX.md`. Treat the three canonical state/manifest/protocol files as the shared source of truth. Preserve README, backend reconstruction, Phase 5/6 and production-release rules.

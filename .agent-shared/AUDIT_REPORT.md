@@ -17,7 +17,7 @@
 - `node tools/verify-recovery-manifest.cjs` against the private encrypted infrastructure supplement and recorded SHA-256: matched, 17,472 bytes; no extraction or disclosure.
 - `git diff --check` and staged whitespace check: passed under the repository attributes. Private files/archives are excluded; `.gitattributes` preserves inert script bytes across platform line-ending conversion. Two original script snapshots retain their historical blank final line; only the blank-at-EOF style rule is disabled for inert snapshots, so their source hashes remain exact.
 - The full application suite and production build were not rerun: canonical frontend/backend application code and dependencies were unchanged. Focused tests cover the two modified legacy modules; documentation/catalog checks cover the new handoff.
-- Remote branch/PR and final clean-tree checks are recorded in the completion entry after push. They do not imply a production deployment or independent Claude/Antigravity review.
+- Remote branch `docs/shared-agent-recovery-handoff-20261203` was pushed; [PR #2](https://github.com/Nudental/nudental-dashboard/pull/2) is open against `main`. GitHub independently confirmed published commit `3cd2036b614b0435fd17afce2560734bccee1e26`, and the worktree was clean after that push. The completion entry in [CHANGELOG_AGENTS.md](CHANGELOG_AGENTS.md) records this readback. The PR head is the authoritative latest revision, including this reference-only follow-up; publication does not imply a production deployment or independent Claude/Antigravity review.
 
 ## Limits that remain
 
