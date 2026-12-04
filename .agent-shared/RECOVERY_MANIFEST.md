@@ -71,9 +71,12 @@ Current official instructions: [Supabase restoration](https://supabase.com/docs/
 
 ## Open recovery boundaries
 
+- **VERIFIED (2026-12-04, Claude Code):** The private guide and technical inventory were read on the owner's PC. The five archive SHA-256 values in `TECHNICAL-INVENTORY.md` match [recovery/backup-packages.json](recovery/backup-packages.json). `REFERENCE-NAS-VERIFIED.json` records 16 files with full readback hash match at 2026-12-03T22:43:52Z. The guide's gap list (untested full restore, 9 of 21 Edge secrets unrecovered, Google OAuth portability, SSH key portability, account/MFA recovery, shared services) matches this manifest. Reading the guide does not establish restoration.
+
 - **VERIFIED:** This is a one-time dated backup set, not continuous replication or a full machine image. The later live schema contains an additional Realtime partition; the earlier backup is not silently updated by this handoff.
 - **VERIFIED:** Adjacent telemetry KV/D1 and `/home/openclaw/.local/share/tnt-dental-collector/tnt_dental.sqlite3` are outside the earlier core backup's demonstrated coverage. Worker bindings are documented, but no authentication KV values or telemetry database were exported by this task.
-- **ASSUMED:** D1 schema/data restore coverage and direct GA4/GBP implementation need separate evidence; available D1 metadata access returned 403. Do not expand permissions or rerun collectors merely to remove an ASSUMED label.
+- **VERIFIED (2026-12-04):** D1 `nu-social-dashboard` table names are now known (27 tables, via the Cloudflare connector; see PROJECT_STATE). It holds mixed Nu Coffee/Nu Dental data and credential/auth-state tables, so any export must stay in private encrypted storage. Direct GA4/GBP writer is `gbp_ga4_snapshot.py` → `growth_gbp_ga4_v1`; its source and the `gbp-ga4-snapshot` and other adjacent collectors are not in the core backup.
+- **ASSUMED:** D1 column schema and data restore coverage, and KV backup coverage, need separate evidence. Do not expand permissions or rerun collectors merely to remove an ASSUMED label.
 - **VERIFIED:** Some provider secrets, custom-role passwords, portable Google OAuth restore, complete shared-service/volume contents, SSH-key portability and account/MFA recovery remain outside certified coverage. The private guide details the exact gaps.
 - **VERIFIED:** Legacy credential values were removed from current proposed source/examples only. Rotation/revocation and historical Git exposure require a private follow-up. Existing history and live settings were not changed.
 - **ASSUMED:** RTO/RPO, restoration readiness and HIPAA compliance cannot be inferred from this manifest; no recovery-time guarantee is established.

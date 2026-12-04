@@ -30,8 +30,9 @@
       "type": "d1",
       "database_id": "1c8b6b7e-2ddf-4705-9220-65c2dafcf0a3",
       "verification": "VERIFIED",
-      "schema_verification": "ASSUMED",
-      "reason": "Read-only metadata request returned HTTP 403; no schema exported or permission expanded."
+      "schema_verification": "PARTIAL",
+      "reason": "2026-12-04: table names (27) read via Cloudflare connector; earlier token returned 403. Column schema and backup unverified. Contains credential/auth-state tables; never export to Git.",
+      "name_observed": "nu-social-dashboard"
     }
   ],
   "tnt": {
@@ -156,12 +157,19 @@
       "errors"
     ],
     "verified_provider_code": [
-      "Meta",
-      "Google Ads in the broader script"
+      "Meta (coffee and dental branches)",
+      "Google Ads (coffee branch only, customer 951-524-9949)"
     ],
-    "direct_ga4_gbp_verification": "ASSUMED",
-    "direct_ga4_gbp_reason": "No direct GA4/GBP calls found in the inspected sprint script; separate intended telemetry family must remain separate from TNT pending source confirmation.",
-    "tnt_ingestion_in_this_script": false
+    "direct_ga4_gbp_verification": "VERIFIED",
+    "direct_ga4_gbp_reason": "GA4/GBP is not in this script. It is written by gbp_ga4_snapshot.py to growth_gbp_ga4_v1 (see other_direct_collectors).",
+    "tnt_ingestion_in_this_script": false,
+    "dental_google_ads": "VERIFIED 2026-12-04: no Google Ads customer queried for dental; Google fields zero-filled. No TNT-owned Dental customer IDs present.",
+    "timer": {
+      "unit": "nu-sprint-telemetry.timer",
+      "on_calendar": "*:0/30",
+      "persistent": true,
+      "randomized_delay_seconds": 25
+    }
   },
   "backup_coverage": {
     "verification": "VERIFIED",
@@ -182,5 +190,80 @@
     "LI_COMPANY",
     "LI_ID",
     "LI_REDIRECT"
-  ]
+  ],
+  "other_direct_collectors": [
+    {
+      "verification": "VERIFIED",
+      "evidence_date": "2026-12-04",
+      "source_path": "/home/openclaw/.local/lib/gbp-ga4-snapshot/gbp_ga4_snapshot.py",
+      "source_sha256": "70850ef5ceaed724a9102a110eb17025a91176115f36c2423b6ec3ab49607115",
+      "key": "growth_gbp_ga4_v1",
+      "timer": {
+        "unit": "gbp-ga4-snapshot.timer",
+        "on_calendar": "hourly",
+        "persistent": true,
+        "randomized_delay_seconds": 180
+      },
+      "worker_route": "/api/growth/gbp-ga4/* (dental only)"
+    },
+    {
+      "verification": "VERIFIED",
+      "evidence_date": "2026-12-04",
+      "source_path": "/home/openclaw/social_worker/meta_cohorts.py",
+      "source_sha256": "d7603a50d45c44ac7b73619a70bda9d2ee62ec594516161ecf6638289c4df0da",
+      "key": "growth_meta_cohorts_v1",
+      "timer": {
+        "unit": "nu-meta-cohorts.timer",
+        "on_calendar": "*:0/15",
+        "persistent": true,
+        "randomized_delay_seconds": 15
+      }
+    },
+    {
+      "verification": "VERIFIED",
+      "evidence_date": "2026-12-04",
+      "inspected_by": "Codex (read-only, 2026-12-04T03:28Z)",
+      "source_path": "/home/openclaw/.local/lib/nu-dental-meta/dental_meta.py",
+      "arguments": "--apply",
+      "source_sha256": "68ff1b0c0406d9ab900623d4951e44968710ed954287ee9eb1b8ebd35e94e0be",
+      "helper_path": "/home/openclaw/.local/lib/nu-social-daily-results/common.py",
+      "helper_sha256": "f9d332f9d1fe78962b73debb9feb9ef43f4d20ba176923cff5aa82d9fcbc8f63",
+      "provider_access": "Meta GET only; no ad, budget, targeting or status mutation found",
+      "writes": {
+        "d1_database_id": "1c8b6b7e-2ddf-4705-9220-65c2dafcf0a3",
+        "d1_tables": [
+          "growth_dental_ad_traffic",
+          "growth_daily_delivery"
+        ],
+        "local": "reporting locks and health receipts"
+      },
+      "timer": {
+        "unit": "nu-dental-meta.timer",
+        "on_calendar": "*:0/30"
+      }
+    }
+  ],
+  "worker_read_keys": {
+    "verification": "VERIFIED",
+    "evidence_date": "2026-12-04",
+    "source": "Live nudental-social Worker bundle, key names only",
+    "keys": [
+      "growth_tnt_dental_v1",
+      "growth_tnt_dental_status_v1",
+      "growth_sprint_telemetry_v1 (coffee and dental branches)",
+      "growth_gbp_ga4_v1",
+      "growth_meta_cohorts_v1",
+      "growth_marketing_feeds_v1",
+      "growth_dental_summary_v1",
+      "growth_dental_callbacks_v1",
+      "growth_dental_callrail_activity_v1",
+      "growth_dental_instagram_messages_v1",
+      "growth_dental_creative_outcomes_v1",
+      "growth_google_local_v1 (coffee)",
+      "growth_coffee_api_extended_v1",
+      "growth_seo_health_v1",
+      "growth_seo_strategy_v1"
+    ],
+    "writers": "Writers other than the collectors listed here are ASSUMED."
+  }
 }
