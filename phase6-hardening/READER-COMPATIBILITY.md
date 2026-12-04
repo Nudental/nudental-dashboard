@@ -160,6 +160,15 @@ payload during the separately scoped release-readiness work.
 
 ## Connection and release gates
 
+The later [item-2 assessment](../.agent-shared/CONNECTION_CONTINUITY.md) confirms
+that five representative human reads, the separate report-export entry guard
+and its internal reads still fail under a simulated key change. Additional
+legacy-token/stream/Amazon guards and a pre-existing MCP proxy protocol gap
+remain. Existing browser exports and eight current reader checks passed, but
+fresh real login and each agent's actual session remain unverified. This
+five-reader implementation is unchanged by the documentation-only assessment;
+do not promote it as complete application-key retirement.
+
 At the initial 01:47 Eastern baseline, live source/frontend hashes and seven service PIDs remained unchanged.
 Claude's observed runtime-file difference was cached feature metadata only;
 MCP, account and project configuration matched its prior backup. Antigravity's

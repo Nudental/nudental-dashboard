@@ -2,6 +2,8 @@
 
 ## Legacy-key audit and restore boundary — December 4, 2026
 
+- **VERIFIED — item-2 evidence:** [Connection continuity](CONNECTION_CONTINUITY.md) indexes the new private current-access, source inventory and isolated caller receipts. This follow-up changes documentation only in Git; implementation remains `9dbbad8`. The five inspected live source hashes match the reviewed snapshots, while two service PIDs have changed since the morning observation outside this task. No recovery archive, deployment, credential or service was changed by this assessment. Do not mistake these receipts for a full compatibility release or refreshed backup.
+
 - **VERIFIED — item-1 package check:** The [review follow-up](../phase6-hardening/READER-COMPATIBILITY.md#review-follow-up-item-1) requires the two transformed entry files and `api_reader_compatibility.py` to match the reviewed inputs/helper exactly; missing, changed, unpatched or symlinked payloads fail the offline check. The runner checks before/after tests without importing the application and records `release_approved: false`. Recheck the exact installation payload and live-source drift before a separately authorized release. This is not an installation or rollback procedure and does not refresh the existing backups.
 
 - **VERIFIED — prepared source only:** The [reader compatibility candidate](../phase6-hardening/READER-COMPATIBILITY.md) and isolated test receipt are new private working artifacts, not a deployed release or a Synology/Spaces backup refresh. Its two private entry files retain production literals and must remain outside Git. Recoverable original inputs and candidate hashes are indexed in private test evidence; validate a release-specific rollback before any later authorized installation.
