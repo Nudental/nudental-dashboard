@@ -220,13 +220,27 @@
       }
     },
     {
-      "verification": "ASSUMED",
-      "source_path": "~/.local/lib/nu-dental-meta/dental_meta.py --apply",
+      "verification": "VERIFIED",
+      "evidence_date": "2026-12-04",
+      "inspected_by": "Codex (read-only, 2026-12-04T03:28Z)",
+      "source_path": "/home/openclaw/.local/lib/nu-dental-meta/dental_meta.py",
+      "arguments": "--apply",
+      "source_sha256": "68ff1b0c0406d9ab900623d4951e44968710ed954287ee9eb1b8ebd35e94e0be",
+      "helper_path": "/home/openclaw/.local/lib/nu-social-daily-results/common.py",
+      "helper_sha256": "f9d332f9d1fe78962b73debb9feb9ef43f4d20ba176923cff5aa82d9fcbc8f63",
+      "provider_access": "Meta GET only; no ad, budget, targeting or status mutation found",
+      "writes": {
+        "d1_database_id": "1c8b6b7e-2ddf-4705-9220-65c2dafcf0a3",
+        "d1_tables": [
+          "growth_dental_ad_traffic",
+          "growth_daily_delivery"
+        ],
+        "local": "reporting locks and health receipts"
+      },
       "timer": {
         "unit": "nu-dental-meta.timer",
         "on_calendar": "*:0/30"
-      },
-      "reason": "Output target and effect of --apply not inspected."
+      }
     }
   ],
   "worker_read_keys": {
