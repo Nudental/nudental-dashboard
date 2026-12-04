@@ -27,6 +27,14 @@ Codex, Claude Code and Antigravity do not gain PHI access or vendor-contract cov
 
 ## Safe verification
 
+### Legacy application-key follow-up — December 4, 2026
+
+- **VERIFIED — owner condition:** Do not rotate if it will break existing service. Codex completed a read-only compatibility assessment on branch `codex/rotate-legacy-api-key-20261204`, based on main `22fdcb7ac3d6942e9869dc50638fb7ba7bfdcb35`.
+- **VERIFIED — disposition:** Rotation is held. The isolated initial-guard check demonstrated that a direct replacement would reject existing callers. Production credentials, processes, source, deployment and schedules were not changed. Public/internal health checks passed; those checks do not certify every authenticated workflow.
+- **VERIFIED — evidence boundary:** Sanitized private assessment and receipts are in the owner's Nu Portal project outputs at `outputs/2026-12-04/legacy-key-rotation/ASSESSMENT.md`, `local-usage.json`, `host-usage.json` and `focused-usage.json`. Detailed caller/configuration evidence stays outside this public repository. The broad scan was bounded and incomplete; the focused scan has explicit depth/type limits.
+- **ASSUMED — readiness:** Complete caller closure, signed-in session continuity, affected-job compatibility and artifact/source parity remain unverified. Prepare and validate a staged compatibility change before revocation; preserve existing identity/role/office/job restrictions and keep replacement privileged credentials out of browser bundles. No key-rotation success or universal route-protection claim is established.
+- **VERIFIED — recovery effect:** Existing backups are unchanged. After an eventual validated rotation, refresh private encrypted recovery configuration and record revoked-credential restore restrictions; never silently reactivate a retired credential from an older snapshot.
+
 Allowed by this handoff: local Git inspection; hash comparison of an explicitly supplied private archive; static source checks; schema/catalog-only SQL; service/timer status; existing provider/Worker configuration metadata; homepage/API health requests; and already-authorized status-only telemetry reads. Save only sanitized summaries.
 
 An agent's tool or shell may run in a sandbox with restricted egress. A network failure from that sandbox is not evidence of a service outage; confirm through an authorized route (owner-approved browser, connector, or host session) before reporting one. Owner-authorized Cloudflare and Supabase connectors may be used for metadata and schema-name reads only, never row values or secret values.

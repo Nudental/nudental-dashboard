@@ -124,6 +124,8 @@ Source: owner's `nu-holding-marketing` AGENTS.md/CLAUDE.md/GEMINI.md and local N
 
 ## Known issues and recent changes
 
+- **VERIFIED — December 4 key-rotation hold:** The owner requires service continuity. A read-only assessment found direct replacement incompatible with existing callers; no production credential or deployment was changed. See [security follow-up](SECURITY_AND_COMPLIANCE.md#legacy-application-key-follow-up--december-4-2026). **ASSUMED:** A safe staged transition still requires complete caller and authenticated-workflow verification. Health checks alone do not establish readiness.
+
 | Status | Item | Next action / boundary |
 |---|---|---|
 | VERIFIED | December 3 Rocket-link fix deployed; earlier source and database backups independently verified | Preserve exact release/rollback packages; no automatic deployment from this PR |
