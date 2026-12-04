@@ -13,6 +13,42 @@ dist-ssr/
 .env.local
 .env.*.local
 
+# Shared-agent/recovery boundary: credential values and private data stay out of Git.
+.env*
+!.env.example
+!.env.template
+.s3cfg
+*.private.json
+*.password.txt
+*.token
+*.pem
+*.key
+*.p12
+*.pfx
+**/keyring/
+**/credentials.json
+**/access_tokens.json
+**/browser_session.json
+**/captcha_session.json
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+*.7z
+*.zip
+*.tar
+*.tar.gz
+*.sql.gz
+*.log
+__pycache__/
+*.pyc
+.agent-shared/private/
+.agent-shared/runtime/
+.agent-shared/recovery/decrypted/
+
 # Editor files
 .vscode/
 .idea/

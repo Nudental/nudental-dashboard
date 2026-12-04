@@ -1,0 +1,55 @@
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict'), crypto = require('node:crypto'), cp = require('node:child_process');
+const root=__dirname, original=path.resolve(root,'../rocket-exit');
+const release='C:/Users/admas/Documents/Codex/2026-11-20/nebraska-access';
+const build=path.join(release,'repo/recovered-frontend/build');
+const oldOrigin='https://nudentalr1699.builtwithrocket.new', newOrigin='https://nudashboard.com';
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+const save=(name,b)=>{const p=path.join(root,name);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,b);};
+async function main(){
+ const manifest=JSON.parse(fs.readFileSync(path.join(release,'frontend-manifest.json'),'utf8'));
+ const files=Object.keys(manifest.files), receipts=[];
+ // Only GET public static release files. No application API or user data is accessed.
+ for(let i=0;i<files.length;i+=5){await Promise.all(files.slice(i,i+5).map(async name=>{
+  const local=fs.readFileSync(path.join(build,name)); assert.equal(sha(local),manifest.files[name],`Local baseline drift: ${name}`);
+  const res=await fetch('https://nudashboard.com/'+name,{signal:AbortSignal.timeout(30000)}); assert.equal(res.status,200,name);
+  const live=Buffer.from(await res.arrayBuffer()); assert.equal(sha(live),sha(local),`Live baseline mismatch: ${name}`);
+  save('baseline/'+name,local);save('package/'+name,local);
+  receipts.push({file:name,sha256:sha(local),status:res.status});
+ }));}
+ const jsFiles=files.filter(x=>x.endsWith('.js'));
+ // Retain every old asset for already-open browser sessions. New paths avoid cache-first service-worker reuse.
+ const mapping=Object.fromEntries(jsFiles.filter(x=>x.startsWith('assets/')).map(x=>[x,x.replace(/\.js$/,'-rocket-exit-20261203.js')]));
+ const replaceNames=s=>{for(const [oldName,newName] of Object.entries(mapping))s=s.split(path.posix.basename(oldName)).join(path.posix.basename(newName));return s;};
+ let replacements=0;const changed=[];
+ for(const [oldName,newName] of Object.entries(mapping)){
+  const before=fs.readFileSync(path.join(root,'baseline',oldName),'utf8');
+  const count=before.split(oldOrigin).length-1;replacements+=count;
+  const after=replaceNames(before.split(oldOrigin).join(newOrigin));
+  save('package/'+newName,after);
+  const reverseNames=s=>{for(const [a,b] of Object.entries(mapping))s=s.split(path.posix.basename(b)).join(path.posix.basename(a));return s;};
+  assert.equal(reverseNames(after),before.split(oldOrigin).join(newOrigin));
+  cp.execFileSync(process.execPath,['--check',path.join(root,'package',newName)],{stdio:'pipe'});
+  changed.push({old_file:oldName,new_file:newName,url_replacements:count,sha256:sha(after)});
+ }
+ assert.equal(replacements,6,'Expected exact six URL substitutions in the verified production bundle');
+ const html=fs.readFileSync(path.join(root,'baseline/index.html'),'utf8');save('package/index.html',replaceNames(html));
+ for(const name of files.filter(x=>x!=='index.html'))assert.equal(sha(fs.readFileSync(path.join(root,'package',name))),manifest.files[name]);
+ const edge=JSON.parse(fs.readFileSync(path.join(original,'edge-function-url-fix.json'),'utf8'));
+ edge.change='Replace nine legacy dashboard origins, plus two obsolete clinical-supply tab parameters with the existing monthly-supply parameter. No handler, authentication, recipient, data, or scheduling logic changes.';
+ for(const f of edge.functions){
+  for(const file of f.files){if(f.slug==='order-request-notifications')file.content=file.content.split('?tab=clinical-supply&').join('?tab=monthly-supply&');}
+  const main=f.files.find(x=>x.name.endsWith('index.ts'));
+  // The get-function API reports a temporary server path. Deployment takes a path relative to the uploaded files.
+  f.entrypoint_path=main.name;
+  for(let i=0;i<f.files.length;i++){
+   let expected=f.original_files[i].content.split(oldOrigin).join(newOrigin);
+   if(f.slug==='order-request-notifications')expected=expected.split('?tab=clinical-supply&').join('?tab=monthly-supply&');
+   assert.equal(f.files[i].content,expected);
+  }
+ }
+ save('edge-function-candidate.json',JSON.stringify(edge,null,2)+'\n');
+ const report={checked_at:new Date().toISOString(),production_deployment:'fb113de7-808d-40e1-8fdd-7437a7a6522b',production_commit:manifest.commit,baseline_files_verified:receipts.length,baseline_files:receipts,frontend_url_replacements:replacements,changed_assets:changed,old_assets_preserved:true,service_worker_unchanged:true,edge_functions:edge.functions.map(f=>({slug:f.slug,baseline_version:f.version,verify_jwt:f.verify_jwt,entrypoint_path:f.entrypoint_path})),clinical_tab_parameter_corrections:2,status:'Prepared locally; NOT DEPLOYED'};
+ save('release-verification.json',JSON.stringify(report,null,2)+'\n');
+ console.log(JSON.stringify({baseline_files_verified:receipts.length,frontend_url_replacements:replacements,edge_functions:edge.functions.length,old_assets_preserved:true,status:report.status}));
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1;});

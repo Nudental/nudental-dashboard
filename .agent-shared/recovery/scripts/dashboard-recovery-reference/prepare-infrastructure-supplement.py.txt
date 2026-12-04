@@ -1,0 +1,32 @@
+import os,json,shutil,hashlib,tarfile,subprocess,re
+from pathlib import Path
+from datetime import datetime,timezone
+import requests
+os.umask(0o077)
+h=Path.home();r=h/'.cache/nu-portal-recovery-reference-20261203';e=r/'private-infrastructure';e.mkdir(exist_ok=True)
+files=[]
+def copy(p):
+ if not p.is_file():return
+ rel=p.relative_to(h);q=e/'home-openclaw'/rel;q.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,q)
+ files.append({'source':str(p),'path':str(q.relative_to(e)),'sha256':hashlib.sha256(q.read_bytes()).hexdigest(),'bytes':q.stat().st_size})
+for rel in ['.cloudflared/config.yml','.cloudflared/98ecf63e-7746-4f10-b39c-23efba1190fe.json','.cloudflared/cert-config.json','.config/cloudflare/nudashboard_tunnel.json','.config/cloudflare/collab-platform-pages-deploy-2026-09.token','.s3cfg','.config/systemd/user/cloudflared-nudashboard.service','.config/systemd/user/cloudflared-nudashboard.service.d/70-cpa-oauth-log-redaction.conf','.config/collab-platform/tunnel-log-filter/oauth_log_redactor.py','.config/collab-platform/tunnel-log-filter/launch.json','.config/systemd/user/nudashboard-middleware.service','.config/systemd/user/nudashboard-middleware-candidate.service','scripts/ascend_to_dashboard.py','scripts/auto_approve_eod.py']:
+ copy(h/rel)
+for name in ['collab-api.service','nu-social-clinical.service']:
+ copy(h/'.config/systemd/user'/name)
+ # These service definitions are references, not a backup of their entire shared applications.
+c=json.loads((h/'.config/cloudflare/nudashboard_tunnel.json').read_text());headers={'Authorization':'Bearer '+c['api_token']}
+for filename,path in [('cloudflare-tunnel-remote-config.json','/accounts/'+c['account_id']+'/cfd_tunnel/'+c['tunnel_id']+'/configurations'),('cloudflare-dns-records.json','/zones/'+c['zone_id']+'/dns_records?per_page=100')]:
+ resp=requests.get('https://api.cloudflare.com/client/v4'+path,headers=headers,timeout=40);resp.raise_for_status();(e/filename).write_text(json.dumps(resp.json(),indent=2))
+cron=subprocess.run(['crontab','-l'],capture_output=True,text=True).stdout
+selected=[line for line in cron.splitlines() if line.startswith(('TZ=','CRON_TZ=')) or (not line.startswith('#') and ('ascend_api' in line or 'nudashboard' in line) and '/projects/nuhcs-vpo/' not in line)]
+(e/'related-crontab-reference.txt').write_text('# Reference only. Review each job and outbound effects before selectively restoring; do not replace the full user crontab.\n'+'\n'.join(selected)+'\n')
+(e/'README.txt').write_text('Confidential infrastructure supplement for the NU Portal December 3 database/source backups. Contains Cloudflare deployment and tunnel credentials, Spaces credentials, active tunnel configuration and log-redaction wrapper/drop-in, service unit references, and selected scheduler references. No changes were made to live routing or services. Shared collaboration/social-growth application code and databases, Google OAuth keyring, account MFA recovery and SSH private keys are not included. Reauthorize the documented Google sender during recovery. Do not blindly enable restored schedules or replace shared tunnel ingress; preserve unrelated applications. This is a supplementary configuration backup, not a complete host image.\n')
+manifest=[]
+for p in sorted(e.rglob('*')):
+ if p.is_file():manifest.append({'path':str(p.relative_to(e)),'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
+(e/'SHA256SUMS.json').write_text(json.dumps(manifest,indent=2))
+archive=r/'NU-Dashboard-infrastructure-supplement-2026-12-03.tar.gz'
+with tarfile.open(archive,'w:gz') as t:t.add(e,arcname='nu-dashboard-infrastructure')
+receipt={'created_at':datetime.now(timezone.utc).isoformat(),'archive':archive.name,'bytes':archive.stat().st_size,'sha256':hashlib.sha256(archive.read_bytes()).hexdigest(),'files':len(manifest),'included_source_paths':[x['source'] for x in files]}
+(r/'infrastructure-package-receipt.json').write_text(json.dumps(receipt,indent=2))
+print(json.dumps({'archive':archive.name,'bytes':receipt['bytes'],'sha256':receipt['sha256'],'files':len(manifest)}))

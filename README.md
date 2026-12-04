@@ -1,5 +1,13 @@
 # NuDental Dashboard
 
+Shared agent context and recovery architecture start at
+[.agent-shared/PROJECT_STATE.md](.agent-shared/PROJECT_STATE.md),
+[RECOVERY_MANIFEST.md](.agent-shared/RECOVERY_MANIFEST.md), and
+[COLLABORATION_PROTOCOL.md](.agent-shared/COLLABORATION_PROTOCOL.md).
+Codex, Claude Code and Antigravity must synchronize and read those files before
+changes. Run `node tools/audit-agent-shared.cjs` before pushing a task branch.
+Private recovery material and credential values must remain outside this public repository.
+
 The current Dashboard frontend is **recovered-frontend/**. Restored backend
 source is **recovered-backend/**. Root development, build and preview commands
 delegate to the current frontend. The older root src/, Vite configuration and

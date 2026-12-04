@@ -1,0 +1,776 @@
+{
+  "verification": "VERIFIED",
+  "indexed_at": "2026-12-04T00:27:20.259Z",
+  "scope": "All top-level files in six private recovery/reference directories at capture; nested package contents remain covered by original private manifests. No raw private file content is embedded.",
+  "folders": [
+    {
+      "group": "rocket-backup-delivery",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery",
+      "nested_contents": "Preserved in the referenced original manifests/archives; raw data and credential-bearing contents are not copied into Git."
+    },
+    {
+      "group": "rocket-database-backup",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup",
+      "nested_contents": "Preserved in the referenced original manifests/archives; raw data and credential-bearing contents are not copied into Git."
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference",
+      "nested_contents": "Preserved in the referenced original manifests/archives; raw data and credential-bearing contents are not copied into Git."
+    },
+    {
+      "group": "rocket-deployment",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment",
+      "nested_contents": "Preserved in the referenced original manifests/archives; raw data and credential-bearing contents are not copied into Git."
+    },
+    {
+      "group": "rocket-link-validation",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-link-validation",
+      "nested_contents": "Preserved in the referenced original manifests/archives; raw data and credential-bearing contents are not copied into Git."
+    },
+    {
+      "group": "rocket-live-smoke",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-live-smoke",
+      "nested_contents": "Preserved in the referenced original manifests/archives; raw data and credential-bearing contents are not copied into Git."
+    }
+  ],
+  "files": [
+    {
+      "group": "rocket-backup-delivery",
+      "name": "BACKUP-LOCATIONS.txt",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\BACKUP-LOCATIONS.txt",
+      "bytes": 2162,
+      "sha256": "feaf6ca4c28f4c974360c1b7a9f7afc42298bf125cb8797e05dce97931f26f25",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "BACKUP-MANIFEST.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\BACKUP-MANIFEST.json",
+      "bytes": 333384,
+      "sha256": "d2270c5eaf2fc1365570add6ecc649b5544845874fdf3d0a8e9220d3ba7363dd",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "BACKUP-VERIFIED.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\BACKUP-VERIFIED.json",
+      "bytes": 1788,
+      "sha256": "bb463e08c5f52298874c094444f36c9f0278b5b2a283fe32f484d7cfb9af19b6",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "create-backup.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\create-backup.cjs",
+      "bytes": 3107,
+      "sha256": "0df840e39b1ef3e439ff3a30c15b67e99af7e143d64b563dcd00635ba355be76",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-backup-delivery/create-backup.cjs.txt"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "DEPLOYMENT-BACKUP-MANIFEST.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\DEPLOYMENT-BACKUP-MANIFEST.json",
+      "bytes": 1759,
+      "sha256": "454495154f874c75983d152b9eaf2afc99b9e65ccf10a65c6330eb6af2985fc9",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "deployment-backup-receipt.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\deployment-backup-receipt.json",
+      "bytes": 1106,
+      "sha256": "5f8d82edcda48f1dfd81bb8b7db1a224f9582620de457f0f2fecaa73e5c6fff7",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "deployment-remote-receipt.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\deployment-remote-receipt.json",
+      "bytes": 337,
+      "sha256": "be9e9d027ecc3c944e4e3aaeaf27bf96bf7a247586546d7548f1bd1673db1d57",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "NU-Portal-deployed-link-fix-2026-12-03.7z",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\NU-Portal-deployed-link-fix-2026-12-03.7z",
+      "bytes": 4905857,
+      "sha256": "6a3857c45f48f5844a0d2fc218305723a26cd9c52cdffbeb8f59e1bdaca17e5b",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "NU-Portal-link-fix-review-2026-12-03.7z",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\NU-Portal-link-fix-review-2026-12-03.7z",
+      "bytes": 2107249,
+      "sha256": "aaaf6e5fa3958f964bb7a3e369a7498c1a229dcb1d92503f3e56d792848becee",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "NU-Portal-link-fix-review-2026-12-03.sha256",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\NU-Portal-link-fix-review-2026-12-03.sha256",
+      "bytes": 106,
+      "sha256": "cff04d34303bd7bdd7a88fbf560b251e04495c7c5760b9d99507003c220799e3",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "NU-Portal-Rocket-backup-2026-12-03.7z",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\NU-Portal-Rocket-backup-2026-12-03.7z",
+      "bytes": 16869508,
+      "sha256": "78bb2f9351ea471e3ad91e7e5b2894856e8ab5c0bb20a2e112674758e8a6c20d",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "NU-Portal-Rocket-backup-2026-12-03.sha256",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\NU-Portal-Rocket-backup-2026-12-03.sha256",
+      "bytes": 104,
+      "sha256": "7bef6bf9bb8ebbac5fe4d8411f8de4644f1269ce2563cebc525e97b823b33d44",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "package-receipt.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\package-receipt.json",
+      "bytes": 565,
+      "sha256": "bc9c683ebe60f99c678cfa879605a0aa0646ee7bf757f60e5e8cae23910a0306",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "remote-receipt.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\remote-receipt.json",
+      "bytes": 561,
+      "sha256": "d51fef510773fca92a4372ca5dbe29bc0eb38d9fecbef184b575b9358c26abac",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "RESTORE.txt",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\RESTORE.txt",
+      "bytes": 455,
+      "sha256": "d6d43d9f692404bfd6841a0b1242dfc61d4e422c9f3e26954540b8f424e5701f",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "save-deployed.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\save-deployed.cjs",
+      "bytes": 2484,
+      "sha256": "1763332d973b16f0e018684728962e8ef448fc052825b4a988161c7625e112ea",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-backup-delivery/save-deployed.cjs.txt"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "save-validation.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\save-validation.cjs",
+      "bytes": 2615,
+      "sha256": "8194829c14bb662ffa79316e0fce7d67ac8f87d3c8f10c00738dc96583cc998c",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-backup-delivery/save-validation.cjs.txt"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "spaces-readback.7z",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\spaces-readback.7z",
+      "bytes": 16869508,
+      "sha256": "78bb2f9351ea471e3ad91e7e5b2894856e8ab5c0bb20a2e112674758e8a6c20d",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "VALIDATION-BACKUP-MANIFEST.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\VALIDATION-BACKUP-MANIFEST.json",
+      "bytes": 11411,
+      "sha256": "9eb368287147196483e579fcd90751a34f5cd6e351362ae1ad769aa9cfea2a05",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "validation-backup-receipt.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\validation-backup-receipt.json",
+      "bytes": 1168,
+      "sha256": "bafd807a4899cd9cdebe9a5be757e9a37abf2726aed0f70e83869e2080c726a6",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "validation-remote-receipt.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\validation-remote-receipt.json",
+      "bytes": 418,
+      "sha256": "f003b7c61ce5645a2e3c0fe30ed6418f58dbadedc0e61447dcc4954ceb1dfef3",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-backup-delivery",
+      "name": "verify-restores.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-backup-delivery\\verify-restores.cjs",
+      "bytes": 2810,
+      "sha256": "767e0b0e03ada4e7b26a9dc3ac0a6ae6cb82b78a9a9fe30d3e0606c134208486",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-backup-delivery/verify-restores.cjs.txt"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "BACKUP-DELIVERY-VERIFIED.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\BACKUP-DELIVERY-VERIFIED.json",
+      "bytes": 2545,
+      "sha256": "adf7ef666b0a00017f748d82e201f5f9d38baab8477a632da1ae1de393a92e50",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "BACKUP-STATUS.md",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\BACKUP-STATUS.md",
+      "bytes": 2867,
+      "sha256": "3c563d06cd7018cbfa0362707febefd939c3cfaf1e55d424a17740e8201653a1",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "delivery-local-nas.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\delivery-local-nas.json",
+      "bytes": 1403,
+      "sha256": "e2107ff7759ad340b6e693549b74254d32d0a46e5be4962a441ec00a80a595cc",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "encrypt-and-save.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\encrypt-and-save.cjs",
+      "bytes": 3196,
+      "sha256": "5c19da1c9fd93e845397fc793db3a8044b14d505beba76f97c6cb3afe0fd746b",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-database-backup/encrypt-and-save.cjs.txt"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "export-backend.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\export-backend.py",
+      "bytes": 6715,
+      "sha256": "ec296af1cc4b1fafa400030a768abb0b3a11421bf4fddf4f7bf3ff1666885096",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-database-backup/export-backend.py.txt"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "export-database.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\export-database.py",
+      "bytes": 6811,
+      "sha256": "07725c709ea12ec60614337013c6af430b4712a95e50023dc524faabfb2c74f9",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-database-backup/export-database.py.txt"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "export-storage-config.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\export-storage-config.py",
+      "bytes": 3964,
+      "sha256": "ac167d8a860fedbdff210e15d74e20217dc8c3fb861838842a17a4e1824a1f45",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-database-backup/export-storage-config.py.txt"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "functions-live.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\functions-live.json",
+      "bytes": 416870,
+      "sha256": "bd73f864492db7aeddbc712cec33a454d55ddb887ada619a9697e2410e532321",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "NU-Portal-database-recovery-2026-12-03.7z",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\NU-Portal-database-recovery-2026-12-03.7z",
+      "bytes": 1467770514,
+      "sha256": "53197c9ee06cbf297da5f95cce36aed40d0884b086f37307e2f3d20a526affa9",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "NU-Portal-database-recovery-2026-12-03.tar.gz",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\NU-Portal-database-recovery-2026-12-03.tar.gz",
+      "bytes": 1467769373,
+      "sha256": "55eb662a74a0fb9b90e4d63dd1b62ec8bfcef69ea9943a88937a502c0a93ec27",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "PACKAGE-CONTENTS-VERIFIED.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\PACKAGE-CONTENTS-VERIFIED.json",
+      "bytes": 231,
+      "sha256": "fe56b98fec3207dc133ecce659054527fd62c5aadc94f61ec59acee29ccd7679",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "package-receipt.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\package-receipt.json",
+      "bytes": 800,
+      "sha256": "b13ed4e92671cb4e16fe6c3a9401f3ff5092b0f18db7bb504e240b00aaf6b08f",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "prepare-pg-tools.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\prepare-pg-tools.py",
+      "bytes": 2668,
+      "sha256": "a4091c6b81dcbdd83fc793763566c36a11792874b790464b0d0428a0beca0f7d",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-database-backup/prepare-pg-tools.py.txt"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "RESTORE.md",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\RESTORE.md",
+      "bytes": 8746,
+      "sha256": "ff5220e2147ff07cdf649648907b2f3560b05afeb6bb66ded58e5c4c513a37c7",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "save-spaces.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\save-spaces.py",
+      "bytes": 7105,
+      "sha256": "93f3dfe10636e1d78750b33b1b09164f5f5676914dedd1e68e3414975a8c44a6",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-database-backup/save-spaces.py.txt"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "seal-export.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\seal-export.py",
+      "bytes": 10832,
+      "sha256": "68ec82bf91b0e1c7c8f09235bceb972f9637c5253e0afd0b5a0c534846e7c40d",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-database-backup/seal-export.py.txt"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "verify-database.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\verify-database.py",
+      "bytes": 2652,
+      "sha256": "e8daaecdbcf12fe5183e2c0276f82ebd075a48690b5cbab2d40449956b65524e",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-database-backup/verify-database.py.txt"
+    },
+    {
+      "group": "rocket-database-backup",
+      "name": "verify-package.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-database-backup\\verify-package.py",
+      "bytes": 1402,
+      "sha256": "9240e0544b8e7bedecdf9199b62be24f7c3ca1c350e911c72e7e457126dd7ee9",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-database-backup/verify-package.py.txt"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "backup-package-inventory.csv",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\backup-package-inventory.csv",
+      "bytes": 1727,
+      "sha256": "662b097c21926f4b435dfec5057853b25c455cfe4b7c4b663a738453f01562ad",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "build-reference.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\build-reference.cjs",
+      "bytes": 11584,
+      "sha256": "b0c296d3f2bc29e30dce3c6442a03d8a19265783507c57b16eeaf4381b8f44ec",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/dashboard-recovery-reference/build-reference.cjs.txt"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "database-table-inventory.csv",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\database-table-inventory.csv",
+      "bytes": 15724,
+      "sha256": "1f0d3f66b47439bdf49dad73dec2add72ed0e650297228665570a28b2455f4ad",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "deliver-reference-local.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\deliver-reference-local.cjs",
+      "bytes": 1731,
+      "sha256": "656aeef6e278cfe2fae9e5c86015175163278927b597fbc8c5a4faee48a14a11",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/dashboard-recovery-reference/deliver-reference-local.cjs.txt"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "deliver-reference-spaces.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\deliver-reference-spaces.py",
+      "bytes": 3533,
+      "sha256": "c39b99c5fea5e61ac332cb1e01d8bd542bd287b879db7f0904e0a3d8a1b0dde0",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/dashboard-recovery-reference/deliver-reference-spaces.py.txt"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "domain-registration-evidence.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\domain-registration-evidence.json",
+      "bytes": 557,
+      "sha256": "564fe0d53a69cf3e6ea637b02a500b9d88ef693848eba1edc3b2c1eed3e5eaaf",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "edge-function-inventory.csv",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\edge-function-inventory.csv",
+      "bytes": 2870,
+      "sha256": "f7a1970053ed7e76ce55978f19d99cbbd5bd091bc6d99029b5494b96931a8749",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "edge-secret-recovery.csv",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\edge-secret-recovery.csv",
+      "bytes": 1307,
+      "sha256": "3193abd92b34a646695f8135db55a2f8dfa9d1f570e56aa6fbd9143441198441",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "encrypt-infrastructure.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\encrypt-infrastructure.cjs",
+      "bytes": 1548,
+      "sha256": "6051870a88e6b4ccd84425b0cca2781652e961951cc9cdcd381e8ec8c3095ff6",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/dashboard-recovery-reference/encrypt-infrastructure.cjs.txt"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "frontend-and-auth-evidence.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\frontend-and-auth-evidence.json",
+      "bytes": 2500,
+      "sha256": "5134ff156305d63ea7c47c130d2787b8fb3c78434354a43f67d4c8d56c46bdad",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "infrastructure-encrypted-receipt.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\infrastructure-encrypted-receipt.json",
+      "bytes": 360,
+      "sha256": "257776f8a7edb24234ffccb21b060fe44949d14a2713c6c64f2ea5ee2679f4dd",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "infrastructure-evidence.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\infrastructure-evidence.json",
+      "bytes": 68653,
+      "sha256": "761547299b8b86380360b6e94898ea052f1a621c05f17ed400f5100261b4c88e",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "infrastructure-package-receipt.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\infrastructure-package-receipt.json",
+      "bytes": 1365,
+      "sha256": "8237211cf711369ef3ed8e9c9244d90c86e2af9eab1098e5245639f4eecc40fc",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "inspect-infrastructure.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\inspect-infrastructure.py",
+      "bytes": 7891,
+      "sha256": "06c8fe61ae51ac23b911ecab9fd426b5af4635584587c5047283a34eaa5cf706",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/dashboard-recovery-reference/inspect-infrastructure.py.txt"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "middleware-auth-evidence.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\middleware-auth-evidence.json",
+      "bytes": 4052,
+      "sha256": "8fecd94f1ba7dae221293a7ff9fdae57a504988e5ef69303ce9b4641a0d4e28e",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "NU-Dashboard-infrastructure-supplement-2026-12-03.7z",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\NU-Dashboard-infrastructure-supplement-2026-12-03.7z",
+      "bytes": 17472,
+      "sha256": "4e02e78587685514f5d32af2454b2a7af7c4c3b6c0e6990750c5ab8ac3264daf",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "NU-Dashboard-infrastructure-supplement-2026-12-03.tar.gz",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\NU-Dashboard-infrastructure-supplement-2026-12-03.tar.gz",
+      "bytes": 16522,
+      "sha256": "2899948fac568a666253b44d41a69bd250c540603fcc671c694261e371d2aa32",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "NU-Dental-Dashboard-Recovery-Reference-2026-12-03.html",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\NU-Dental-Dashboard-Recovery-Reference-2026-12-03.html",
+      "bytes": 80147,
+      "sha256": "ab79beac2ceb3921f723f75922f10f8c60bfaa46ae221b4706b97ac39e8ee329",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "NU-Dental-Dashboard-Recovery-Reference-2026-12-03.md",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\NU-Dental-Dashboard-Recovery-Reference-2026-12-03.md",
+      "bytes": 33192,
+      "sha256": "459316af916cbb5518d0bb9ad092d160ccb1c84b64960d2b0decc65bbfc33a7c",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "otp-and-schedule-evidence.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\otp-and-schedule-evidence.json",
+      "bytes": 7942,
+      "sha256": "1a76a9230f4926d6b4b6ba88a89d0c8d6518fa019c39dec7772acd01593bc90d",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "otp-runtime-evidence.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\otp-runtime-evidence.json",
+      "bytes": 804,
+      "sha256": "7479cb6659d0bbbd8dea153dc4ea1bef9bc2d55ecdbff08a6c687213e76d8959",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "prepare-infrastructure-supplement.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\prepare-infrastructure-supplement.py",
+      "bytes": 4087,
+      "sha256": "e5fcb7c5d8280584dccb176f3feb3e18471c44972a8f4ca492538356a70cf78c",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/dashboard-recovery-reference/prepare-infrastructure-supplement.py.txt"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "REFERENCE-DELIVERY-VERIFIED.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\REFERENCE-DELIVERY-VERIFIED.json",
+      "bytes": 4802,
+      "sha256": "17f14cd862dba97bf004507fa1c2600bad33aee9504c2b38c872d61ab0dc8677",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "reference-delivery.tar.gz",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\reference-delivery.tar.gz",
+      "bytes": 72482,
+      "sha256": "b5129369895d1eaf133a5b5cb485900e5b13c4f03099663c54e4be6cf150c9f2",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "reference-manifest.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\reference-manifest.json",
+      "bytes": 2756,
+      "sha256": "844f185eefd231185c2b87bab4724ab14fd6182222de4dfb86a2497601cd9218",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "REFERENCE-NAS-VERIFIED.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\REFERENCE-NAS-VERIFIED.json",
+      "bytes": 207,
+      "sha256": "f3e9764f3564ae98e705241d64236e22905bd0c34baeb269cd7341070df10c5e",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "routing-and-code-evidence.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\routing-and-code-evidence.json",
+      "bytes": 6579,
+      "sha256": "b0a4a181a1fe0a432b8039b508ddae34604998910f3428bf15f5e5e50a2af17a",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "dashboard-recovery-reference",
+      "name": "TECHNICAL-INVENTORY.md",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\dashboard-recovery-reference\\TECHNICAL-INVENTORY.md",
+      "bytes": 24421,
+      "sha256": "c0f823ecf3ac01a3d101edbebb9c34a06cd8e01e9d65c9201eda645f5e5a4270",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-deployment",
+      "name": "deploy-frontend.py",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment\\deploy-frontend.py",
+      "bytes": 3012,
+      "sha256": "1395f27458212c7f0648e1248b1a30c751b89cabf283cab035efb5e32ef84e83",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-deployment/deploy-frontend.py.txt"
+    },
+    {
+      "group": "rocket-deployment",
+      "name": "DEPLOYED.md",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment\\DEPLOYED.md",
+      "bytes": 2086,
+      "sha256": "e0f1e04352e4b8bdb61fdbb41b7972939fce1ac5919ebb5ab0632d0adc83b461",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-deployment",
+      "name": "edge-deployment-receipt.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment\\edge-deployment-receipt.json",
+      "bytes": 2973,
+      "sha256": "3cb90272afb4577fe19917913962cf018b93980a24d2606adb629ba704823c6a",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-deployment",
+      "name": "frontend-result.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment\\frontend-result.json",
+      "bytes": 511,
+      "sha256": "cce099da857d661d3bc0895cfb265843f0255a56f863e41741a43a0cb93ae081",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-deployment",
+      "name": "frontend.tar.gz",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment\\frontend.tar.gz",
+      "bytes": 4906508,
+      "sha256": "aceb13fd3fa5f6377be0fe68a6964f3fd69fe382ea44d223e50670e0acf2f32d",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-deployment",
+      "name": "live-http-verification.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment\\live-http-verification.json",
+      "bytes": 8823,
+      "sha256": "500a9affc6c4c511c71d1d18af2afda13b73a5a4ecb1fb9c91f2473e3f6c1ebf",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-deployment",
+      "name": "live-ui-verification.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment\\live-ui-verification.json",
+      "bytes": 1585,
+      "sha256": "2cef3f3b9cbb6b66702524e49b86a36e59682a3b5eb57048b0e6ff89d32d66d5",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-deployment",
+      "name": "prepare-release.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment\\prepare-release.cjs",
+      "bytes": 2484,
+      "sha256": "3ea477fe5ea4628d395373bd6a0f2c6be326ddb986756d87f2e0bc18182b5b87",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-deployment/prepare-release.cjs.txt"
+    },
+    {
+      "group": "rocket-deployment",
+      "name": "release-manifest.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment\\release-manifest.json",
+      "bytes": 7721,
+      "sha256": "8e07ccc653ccfb93b8a6a204aec5a0081b5772aecba2a43e1c62a8eb90469700",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-deployment",
+      "name": "verify-live.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-deployment\\verify-live.cjs",
+      "bytes": 2062,
+      "sha256": "f38b75ed4c9cfe3f62fe178a084a6b5aeb360ed1044da6a548d3c8dbd3ae21fc",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-deployment/verify-live.cjs.txt"
+    },
+    {
+      "group": "rocket-link-validation",
+      "name": "edge-function-candidate.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-link-validation\\edge-function-candidate.json",
+      "bytes": 427696,
+      "sha256": "a4e5f9e49c90dea81f26e6e0b0470e5ba894e04ef30810682212da4dc96b32be",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-link-validation",
+      "name": "module-link-results.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-link-validation\\module-link-results.json",
+      "bytes": 93,
+      "sha256": "71d4cd275c0e78c7f037a7066e97f565578a8530373a2d9e37a2c48616010e71",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-link-validation",
+      "name": "notification-test-results.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-link-validation\\notification-test-results.json",
+      "bytes": 15565,
+      "sha256": "1a764d223a022469e5f0d44e172aff25cb7e2b38c2953e613224c5e43e6b137f",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-link-validation",
+      "name": "prepare.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-link-validation\\prepare.cjs",
+      "bytes": 5081,
+      "sha256": "aa38d2364652c7b97f9cf86eb87307ab166e30080ae198aac32ed9b943ec9c92",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-link-validation/prepare.cjs.txt"
+    },
+    {
+      "group": "rocket-link-validation",
+      "name": "release-verification.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-link-validation\\release-verification.json",
+      "bytes": 9089,
+      "sha256": "4cfa20d5f13ca3b5bc63a76bb453ae943c3a176102162b90b26d72058afd3bf2",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-link-validation",
+      "name": "REVIEW.md",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-link-validation\\REVIEW.md",
+      "bytes": 5835,
+      "sha256": "7b75204f745036cd3f5cd86c95d4c5a90b0ec91daa3472a5c39a06615083e87f",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-link-validation",
+      "name": "test-notifications.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-link-validation\\test-notifications.cjs",
+      "bytes": 12326,
+      "sha256": "dfcacd99795244a6928936a498264028a4e5c6ca9cc0870f7ddc933bf6825cb5",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-link-validation/test-notifications.cjs.txt"
+    },
+    {
+      "group": "rocket-live-smoke",
+      "name": "check-public.cjs",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-live-smoke\\check-public.cjs",
+      "bytes": 1421,
+      "sha256": "1b5b4889d4d6a9fd595277c105996e1029fd07afa8ae52b79db4d15cac16818d",
+      "classification": "TRACKED_INERT_SCRIPT_REFERENCE",
+      "tracked_path": ".agent-shared/recovery/scripts/rocket-live-smoke/check-public.cjs.txt"
+    },
+    {
+      "group": "rocket-live-smoke",
+      "name": "live-smoke-results.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-live-smoke\\live-smoke-results.json",
+      "bytes": 3506,
+      "sha256": "f8cba49113b56adf1762964f078c670f59e61005693cf66aa847545a6f0284a5",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-live-smoke",
+      "name": "public-checks.json",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-live-smoke\\public-checks.json",
+      "bytes": 6209,
+      "sha256": "2119e536fce088388127af46323c8bd029e8019f11419d902205a2f3ee6a4a06",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    },
+    {
+      "group": "rocket-live-smoke",
+      "name": "RESULT.md",
+      "source_absolute_path": "C:\\Users\\admas\\.codex\\.chatgpt-projects\\g-p-6999ced95aa08191b290097cf9c1351e\\outputs\\2026-12-03\\rocket-live-smoke\\RESULT.md",
+      "bytes": 1515,
+      "sha256": "055b77a0add9419624a825f9795ec237e1493437cfc199849e2f400ec72d4c30",
+      "classification": "PRIVATE_REFERENCE_ONLY"
+    }
+  ]
+}

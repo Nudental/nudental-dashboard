@@ -1,0 +1,33 @@
+"""Deploy only the verified Rocket-link release; preserve previous assets and fail on drift."""
+from pathlib import Path
+import hashlib,json,os,subprocess,tarfile,requests,time
+root=Path.home()/'.cache/rocket-link-release-20261203'
+manifest=json.loads((root/'release-manifest.json').read_text())
+token=(Path.home()/'.config/cloudflare/collab-platform-pages-deploy-2026-09.token').read_text().strip()
+account='bb68903c71e87ad09ab75f89ee66c2da'
+api=f'https://api.cloudflare.com/client/v4/accounts/{account}/pages/projects/nudashboard'
+headers={'Authorization':'Bearer '+token}
+def project():
+ r=requests.get(api,headers=headers,timeout=30);r.raise_for_status();return r.json()['result']
+before=project()
+assert before['canonical_deployment']['id']==manifest['expected_deployment'],'Production changed; reconcile before deploying'
+assert before['production_branch']=='main'
+assert not before['canonical_deployment']['uses_functions'],'Unexpected Pages Functions; do not overwrite'
+with tarfile.open(root/'frontend.tar.gz') as archive:
+ assert all((m.isfile() or m.isdir()) and not m.name.startswith('/') and '..' not in Path(m.name).parts and Path(m.name).parts[0]=='package' for m in archive.getmembers())
+ archive.extractall(root,filter='data')
+dist=root/'package'
+actual={str(p.relative_to(dist)):hashlib.sha256(p.read_bytes()).hexdigest() for p in dist.rglob('*') if p.is_file()}
+assert actual==manifest['files'],'Release payload mismatch'
+assert project()['canonical_deployment']['id']==manifest['expected_deployment'],'Production changed during staging'
+env=dict(os.environ,CLOUDFLARE_API_TOKEN=token,CLOUDFLARE_ACCOUNT_ID=account,CI='true')
+env['PATH']=str(Path.home()/'.nvm/versions/node/v24.18.0/bin')+':'+env['PATH']
+env['npm_config_cache']=str(Path.home()/'.cache/nudashboard-payroll-october-20260928/npm-cache')
+with (root/'frontend-publish.log').open('w') as log:
+ result=subprocess.run(['npx','--yes','wrangler@4.131.0','pages','deploy',str(dist),'--project-name','nudashboard','--branch','main','--commit-hash',manifest['baseline_commit'],'--commit-message','Replace retired Rocket notification links; preserve production behavior','--commit-dirty=true'],cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=240)
+assert result.returncode==0,'Publishing failed; inspect frontend-publish.log and live state before retrying'
+current=project()['canonical_deployment']
+assert current['id']!=manifest['expected_deployment'] and current['latest_stage']['status']=='success','Unexpected deployment state'
+receipt={'deployed_at_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'deployment':current['id'],'url':current['url'],'rollback_deployment':manifest['expected_deployment'],'baseline_commit':manifest['baseline_commit'],'entry':manifest['entry'],'entry_sha256':manifest['files'][manifest['entry']],'package_files':len(manifest['files']),'status':'published; live smoke verification pending'}
+(root/'frontend-result.json').write_text(json.dumps(receipt,indent=2))
+print(json.dumps(receipt))

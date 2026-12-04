@@ -1,0 +1,25 @@
+import tarfile,hashlib,json,os
+from pathlib import Path,PurePosixPath
+from datetime import datetime,timezone
+os.umask(0o077);os.nice(10)
+r=Path.home()/'.cache/nu-portal-db-backup-20261203'
+pack=json.loads((r/'package-receipt.json').read_text())
+expected={e['path']:e for e in json.loads((r/'export/SHA256SUMS.json').read_text())}
+seen=set();total=0
+with tarfile.open(r/pack['archive'],'r|gz') as tar:
+ for item in tar:
+  parts=PurePosixPath(item.name).parts
+  if not parts or parts[0]!='nu-portal-database-recovery' or '..' in parts or item.issym() or item.islnk():raise RuntimeError('Unexpected archive path')
+  if not item.isfile():continue
+  rel='/'.join(parts[1:]);h=hashlib.sha256();count=0
+  f=tar.extractfile(item)
+  for block in iter(lambda:f.read(8*1024*1024),b''):h.update(block);count+=len(block)
+  if rel=='SHA256SUMS.json':continue
+  e=expected[rel]
+  if count!=e['bytes'] or h.hexdigest()!=e['sha256']:raise RuntimeError('Package content mismatch')
+  if rel in seen:raise RuntimeError('Duplicate package path')
+  seen.add(rel);total+=count
+if seen!=set(expected):raise RuntimeError('Package file set mismatch')
+receipt={'verified_at':datetime.now(timezone.utc).isoformat(),'archive_sha256':pack['sha256'],'all_manifest_files_decoded_and_hashed':True,'files':len(seen),'bytes':total}
+(r/'PACKAGE-CONTENTS-VERIFIED.json').write_text(json.dumps(receipt,indent=2))
+print(json.dumps(receipt))

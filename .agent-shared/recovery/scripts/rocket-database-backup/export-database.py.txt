@@ -1,0 +1,71 @@
+"""Consistent read-only PostgreSQL export. Never restore or change application data on production."""
+from pathlib import Path
+import os,json,requests,psycopg2,subprocess,time,hashlib,gzip,re
+from psycopg2 import sql
+os.umask(0o077)
+root=Path.home()/'.cache/nu-portal-db-backup-20261203';out=root/'export';out.mkdir(mode=0o700,exist_ok=True)
+cfg=json.loads((Path.home()/'.config/supabase/nudental.json').read_text());ref=cfg['project_id'];assert ref=='siwtadgdqtvxoztnxzhx'
+base='https://api.supabase.com/v1/projects/'+ref;headers={'Authorization':'Bearer '+cfg['access_token']}
+tools=root/'pg-tools';bin=tools/'usr/lib/postgresql/17/bin'
+def save(name,value):
+ p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(value,indent=2,default=str)+'\n')
+def progress(stage,**kwargs):
+ (root/'progress.json').write_text(json.dumps({'at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'stage':stage,**kwargs}));print(json.dumps({'stage':stage,**kwargs}),flush=True)
+def digest(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  for b in iter(lambda:f.read(1048576),b''):h.update(b)
+ return h.hexdigest()
+progress('requesting short-lived read-only backup access')
+login_path=root/'temporary-readonly-login.json'
+if login_path.exists() and time.time()-login_path.stat().st_mtime<240:
+ login=json.loads(login_path.read_text())
+else:
+ r=requests.post(base+'/cli/login-role',headers=headers,json={'read_only':True},timeout=30);r.raise_for_status();login=r.json();login_path.write_text(json.dumps(login));login_path.chmod(0o600)
+ # Shared pooler authentication may briefly retain the prior temporary-role password.
+ time.sleep(5)
+env=dict(os.environ,PGHOST='aws-1-us-east-2.pooler.supabase.com',PGPORT='5432',PGUSER=login['role']+'.'+ref,PGPASSWORD=login['password'],PGDATABASE='postgres',PGSSLMODE='verify-full',PGSSLROOTCERT=str(root/'supabase-prod-ca-2021.crt'),PGCONNECT_TIMEOUT='20',PGAPPNAME='nu_portal_readonly_backup',LD_LIBRARY_PATH=str(tools/'usr/lib/x86_64-linux-gnu'))
+con=psycopg2.connect(host=env['PGHOST'],port=5432,user=env['PGUSER'],password=env['PGPASSWORD'],dbname='postgres',sslmode='verify-full',sslrootcert=env['PGSSLROOTCERT'],connect_timeout=20,application_name='nu_portal_backup_snapshot')
+con.autocommit=True
+with con.cursor() as cur:cur.execute('SET ROLE supabase_read_only_user')
+con.set_session(readonly=True,isolation_level='REPEATABLE READ',autocommit=False)
+with con.cursor() as cur:
+ cur.execute('SELECT pg_export_snapshot(),now(),current_setting(\'server_version\'),pg_database_size(current_database())');snapshot,started,version,dbbytes=cur.fetchone()
+ cur.execute("SELECT c.oid,n.nspname,c.relname,c.relkind,c.relpersistence,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p') AND n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' ORDER BY n.nspname,c.relname")
+ tables=[dict(zip(['oid','schema','table','kind','persistence','rls'],r)) for r in cur.fetchall()]
+ cur.execute('SELECT extname,extversion,n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace ORDER BY extname');extensions=cur.fetchall()
+ cur.execute('SELECT to_jsonb(b) FROM storage.buckets b ORDER BY id');buckets=[x[0] for x in cur.fetchall()]
+ cur.execute('SELECT to_jsonb(o) FROM storage.objects o ORDER BY bucket_id,name');objects=[x[0] for x in cur.fetchall()]
+ cur.execute('SELECT to_jsonb(j) FROM cron.job j ORDER BY jobid');jobs=[x[0] for x in cur.fetchall()]
+ save('storage/buckets.json',buckets);save('storage/object-inventory.json',objects);save('configuration/cron-jobs.json',jobs);save('configuration/extensions.json',extensions)
+ save('snapshot.json',{'project':ref,'snapshot_started_at':started,'postgres_version':version,'database_bytes':dbbytes,'table_count':len(tables),'read_only':True,'tls':'verify-full'})
+ dump=out/'database.dump'
+ if dump.exists():raise RuntimeError('Dump exists; inspect before repeating')
+ args=[str(bin/'pg_dump'),'--format=custom','--compress=6','--role=supabase_read_only_user','--no-password','--lock-wait-timeout=5s','--snapshot='+snapshot,'--file='+str(dump)]
+ progress('exporting database',database_bytes=dbbytes,tables=len(tables))
+ with (out/'pg_dump.log').open('w') as log:
+  run=subprocess.run(args,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=3600)
+ if run.returncode!=0:raise RuntimeError('pg_dump failed; inspect private log')
+ progress('database dump complete; counting snapshot rows',dump_bytes=dump.stat().st_size)
+ for i,t in enumerate(tables):
+  cur.execute(sql.SQL('SELECT count(*) FROM ONLY {}.{}').format(sql.Identifier(t['schema']),sql.Identifier(t['table'])))
+  t['rows']=cur.fetchone()[0]
+  if (i+1)%50==0:progress('counting snapshot rows',tables_counted=i+1,total_tables=len(tables))
+ toc=subprocess.check_output([str(bin/'pg_restore'),'--list',str(dump)],env=env,text=True);(out/'archive-toc.txt').write_text(toc)
+ data_oids={int(m.group(1)) for m in re.finditer(r'^\d+; \d+ (\d+) TABLE DATA ',toc,re.M)}
+ supplemental=[]
+ for t in tables:
+  if t['kind']=='r' and t['oid'] not in data_oids:
+   target=out/'supplemental'/f"{t['oid']}.copy.gz";target.parent.mkdir(exist_ok=True)
+   with gzip.open(target,'wt',encoding='utf-8',newline='') as f:
+    cur.copy_expert(sql.SQL('COPY {}.{} TO STDOUT').format(sql.Identifier(t['schema']),sql.Identifier(t['table'])).as_string(cur),f)
+   cur.execute('SELECT attname,format_type(atttypid,atttypmod) FROM pg_attribute WHERE attrelid=%s AND attnum>0 AND NOT attisdropped ORDER BY attnum',(t['oid'],));cols=cur.fetchall()
+   supplemental.append({**t,'columns':cols,'file':str(target.relative_to(out)),'sha256':digest(target)})
+ save('table-inventory.json',tables);save('supplemental/manifest.json',supplemental)
+con.rollback();con.close()
+progress('snapshot released; saving role definitions')
+with (out/'roles.sql').open('w') as f, (out/'pg_dumpall.log').open('w') as log:
+ rr=subprocess.run([str(bin/'pg_dumpall'),'--roles-only','--no-role-passwords','--role=supabase_read_only_user','--no-password'],env=env,stdout=f,stderr=log,timeout=120)
+if rr.returncode!=0:raise RuntimeError('Role definition export failed; inspect private log')
+save('database-export-receipt.json',{'completed_at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'database_dump_bytes':dump.stat().st_size,'database_dump_sha256':digest(dump),'tables':len(tables),'rows':sum(t['rows'] for t in tables),'supplemental_tables':len(supplemental),'storage_objects':len(objects),'storage_bytes':sum(int((o.get('metadata') or {}).get('size',0)) for o in objects),'role_passwords_exported':False,'read_only_role':'supabase_read_only_user'})
+progress('database export completed',dump_bytes=dump.stat().st_size,tables=len(tables),rows=sum(t['rows'] for t in tables),supplemental_tables=len(supplemental),storage_objects=len(objects))

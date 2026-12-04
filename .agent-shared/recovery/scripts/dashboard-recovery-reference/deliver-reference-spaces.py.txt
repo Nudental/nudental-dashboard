@@ -1,0 +1,39 @@
+import os,json,hashlib,tarfile,configparser
+from pathlib import Path
+from datetime import datetime,timezone
+import boto3,requests
+from botocore.config import Config
+from botocore.exceptions import ClientError
+os.umask(0o077)
+r=Path.home()/'.cache/nu-portal-recovery-reference-20261203';dest=r/'delivery';dest.mkdir(exist_ok=True)
+with tarfile.open(r/'reference-delivery.tar.gz','r:gz') as tar:
+ for m in tar.getmembers():
+  if not m.isfile() or m.name.startswith('/') or len(Path(m.name).parts)!=1 or m.name.endswith('.tar.gz'):raise RuntimeError('Unexpected delivery file')
+ tar.extractall(dest,filter='data')
+manifest=json.loads((dest/'reference-manifest.json').read_text());nas=json.loads((dest/'REFERENCE-NAS-VERIFIED.json').read_text())
+cfg=configparser.ConfigParser(interpolation=None);cfg.read(Path.home()/'.s3cfg')
+s3=boto3.client('s3',region_name='nyc3',endpoint_url='https://nyc3.digitaloceanspaces.com',aws_access_key_id=cfg['default']['access_key'],aws_secret_access_key=cfg['default']['secret_key'],config=Config(signature_version='s3v4'))
+bucket='yabezy-photos';prefix='backups/nu-dental/recovery-reference/2026-12-03/';verified=[]
+entries=manifest['files']+[{'name':n,'sha256':hashlib.sha256((dest/n).read_bytes()).hexdigest(),'bytes':(dest/n).stat().st_size} for n in ['reference-manifest.json','REFERENCE-NAS-VERIFIED.json']]
+for e in entries:
+ p=dest/e['name'];body=p.read_bytes();digest=hashlib.sha256(body).hexdigest()
+ if digest!=e['sha256']:raise RuntimeError('Delivery transfer mismatch')
+ key=prefix+p.name;exists=False
+ try:
+  head=s3.head_object(Bucket=bucket,Key=key);exists=True
+  if head.get('Metadata',{}).get('sha256')!=digest:raise RuntimeError('Different Spaces reference already exists')
+ except ClientError as error:
+  if error.response['Error']['Code'] not in ['404','NoSuchKey','NotFound']:raise
+ mime={'.md':'text/markdown','.html':'text/html','.json':'application/json','.csv':'text/csv','.7z':'application/x-7z-compressed'}[p.suffix]
+ if not exists:s3.put_object(Bucket=bucket,Key=key,Body=body,ACL='private',ContentType=mime,Metadata={'sha256':digest,'classification':'private-recovery-reference'})
+ readback=s3.get_object(Bucket=bucket,Key=key)['Body'].read()
+ if hashlib.sha256(readback).hexdigest()!=digest:raise RuntimeError('Spaces readback mismatch')
+ acl=s3.get_object_acl(Bucket=bucket,Key=key)
+ if not all(g['Grantee'].get('ID')==acl['Owner']['ID'] for g in acl['Grants']):raise RuntimeError('Non-owner ACL')
+ response=requests.get('https://'+bucket+'.nyc3.digitaloceanspaces.com/'+key,headers={'Range':'bytes=0-0'},stream=True,timeout=30);status=response.status_code;response.close()
+ if status!=403:raise RuntimeError('Anonymous access was not denied')
+ verified.append({'name':p.name,'bytes':len(body),'sha256':digest,'owner_only_acl':True,'anonymous_http_status':status})
+receipt={'verified_at':datetime.now(timezone.utc).isoformat(),'synology':nas,'spaces_bucket':bucket,'spaces_prefix':prefix,'spaces_files':verified,'all_readbacks_match':True,'raw_secret_values_in_reference':False,'sensitive_infrastructure_values_in_encrypted_supplement_only':True,'backup_password_uploaded':False}
+(r/'REFERENCE-DELIVERY-VERIFIED.json').write_text(json.dumps(receipt,indent=2))
+s3.put_object(Bucket=bucket,Key=prefix+'REFERENCE-DELIVERY-VERIFIED.json',Body=json.dumps(receipt,indent=2).encode(),ACL='private',ContentType='application/json')
+print(json.dumps({'spaces_files':len(verified),'all_readbacks_match':True,'owner_only_acl':True,'all_anonymous_gets':403,'nas_files':nas['files']}))

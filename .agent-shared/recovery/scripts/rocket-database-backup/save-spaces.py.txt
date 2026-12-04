@@ -1,0 +1,79 @@
+import os,json,hashlib,configparser,subprocess
+from pathlib import Path
+from datetime import datetime,timezone
+import boto3,requests
+from botocore.config import Config
+from botocore.exceptions import ClientError
+os.umask(0o077)
+R=Path.home()/'.cache/nu-portal-db-backup-20261203'
+receipt=json.loads((R/'delivery-local-nas.json').read_text())
+receipt['package_contents_verification']=json.loads((R/'PACKAGE-CONTENTS-VERIFIED.json').read_text())
+p=R/receipt['encrypted_archive'];expected=receipt['encrypted_sha256']
+def filehash(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  for b in iter(lambda:f.read(8*1024*1024),b''):h.update(b)
+ return h.hexdigest()
+if filehash(p)!=expected:raise RuntimeError('Uploaded encrypted archive hash mismatch')
+cfg=configparser.ConfigParser(interpolation=None);cfg.read(Path.home()/'.s3cfg')
+s3=boto3.client('s3',region_name='nyc3',endpoint_url='https://nyc3.digitaloceanspaces.com',aws_access_key_id=cfg['default']['access_key'],aws_secret_access_key=cfg['default']['secret_key'],config=Config(signature_version='s3v4'))
+bucket='yabezy-photos';key='backups/nu-dental/database/2026-12-03/'+p.name
+exists=False
+try:
+ head=s3.head_object(Bucket=bucket,Key=key);exists=True
+ if head.get('Metadata',{}).get('sha256')!=expected:raise RuntimeError('Different Spaces object already exists')
+except ClientError as e:
+ if e.response['Error']['Code'] not in ['404','NoSuchKey','NotFound']:raise
+if not exists:s3.upload_file(str(p),bucket,key,ExtraArgs={'ACL':'private','ContentType':'application/x-7z-compressed','Metadata':{'sha256':expected,'purpose':'nu-portal-database-recovery','encrypted':'aes256-7z'}})
+print(json.dumps({'stage':'spaces_uploaded','bytes':p.stat().st_size}),flush=True)
+obj=s3.get_object(Bucket=bucket,Key=key);h=hashlib.sha256();count=0
+for b in obj['Body'].iter_chunks(chunk_size=8*1024*1024):h.update(b);count+=len(b)
+if h.hexdigest()!=expected or count!=receipt['encrypted_bytes']:raise RuntimeError('Spaces full readback mismatch')
+acl=s3.get_object_acl(Bucket=bucket,Key=key);owner=acl['Owner']['ID']
+if not all(g['Grantee'].get('ID')==owner for g in acl['Grants']):raise RuntimeError('Object has non-owner ACL grant')
+url='https://'+bucket+'.nyc3.digitaloceanspaces.com/'+key
+anon=requests.get(url,headers={'Range':'bytes=0-0'},stream=True,timeout=60);status=anon.status_code;anon.close()
+if status!=403:raise RuntimeError('Expected anonymous access denial; status '+str(status))
+receipt.update({'spaces_bucket':bucket,'spaces_key':key,'spaces_uri':'s3://'+bucket+'/'+key,'spaces_full_readback_sha256':h.hexdigest(),'spaces_bytes_read':count,'spaces_owner_only_acl':True,'spaces_anonymous_get_status':status,'spaces_verified_at':datetime.now(timezone.utc).isoformat()})
+project=json.loads((Path.home()/'.config/supabase/nudental.json').read_text())
+health=requests.get('https://api.supabase.com/v1/projects/'+project['project_id'],headers={'Authorization':'Bearer '+project['access_token']},timeout=45)
+portal=requests.get('https://nudashboard.com',timeout=45)
+receipt['post_backup_service_check']={'checked_at':datetime.now(timezone.utc).isoformat(),'portal_http_status':portal.status_code,'portal_uses_deployed_link_fix':'index-BKMw_G2J-rocket-exit-20261203.js' in portal.text,'supabase_status':health.json().get('status') if health.status_code==200 else health.status_code,'middleware_service_states':subprocess.run(['systemctl','--user','is-active','nudashboard-middleware.service','nudashboard-middleware-candidate.service','cloudflared-nudashboard.service'],capture_output=True,text=True).stdout.strip().splitlines()}
+expired_login=R/'temporary-readonly-login.json'
+if expired_login.is_file():expired_login.unlink()
+receipt['temporary_export_credential_removed']=True
+(R/'BACKUP-DELIVERY-VERIFIED.json').write_text(json.dumps(receipt,indent=2))
+s3.put_object(Bucket=bucket,Key='backups/nu-dental/database/2026-12-03/BACKUP-DELIVERY-VERIFIED.json',Body=json.dumps(receipt,indent=2).encode(),ACL='private',ContentType='application/json')
+summary='''# NU Portal backup verified — December 3, 2026
+
+The database recovery archive is encrypted with AES-256 and encrypted filenames. Both destination copies were read back completely and their SHA-256 hashes match the locally tested archive.
+
+- Synology: `\\\\HomeNAS.local\\Business\\NU-Dental\\Backups\\Database\\2026-12-03\\NU-Portal-database-recovery-2026-12-03.7z`
+- DigitalOcean Spaces: `s3://yabezy-photos/backups/nu-dental/database/2026-12-03/NU-Portal-database-recovery-2026-12-03.7z`
+- Archive size: 1,467,770,514 bytes (approximately 1.47 GB).
+- SHA-256: `'''+expected+'''`
+- Spaces object access: owner-only; anonymous GET returned HTTP 403.
+- Password: stored separately on the Synology Personal share and in the local Backup Recovery folder; it was not uploaded to DigitalOcean.
+
+## Included and verified
+
+- Supabase snapshot at December 3, 2026, 11:54:25 a.m. Eastern: 353 tables and 1,171,575 rows, including authentication and application data. All rows accounted for by full archive decode and comparison to the consistent snapshot.
+- All 126 stored files in 6 private buckets, verified by hashes and original metadata.
+- Three live middleware SQLite databases: 1,986,641 total rows. Online backups passed SQLite integrity checks.
+- All 26 live Edge Functions, project configuration, encryption root key, available project/integration credentials, live middleware source, runtime inventory and service configuration.
+- All 427 packaged files independently decoded and hashed against the manifest (5,597,114,984 uncompressed bytes).
+- The source and deployed frontend/link-fix archives remain in the separate Rocket backup folder/prefix from the same date.
+
+## Recovery limits
+
+This is a one-time backup. A full restore into a separate Supabase project has not been performed. It is not a complete machine image or a backup of upstream providers' systems. Supabase does not expose all deployed secret values; 12 of 21 listed Edge secret values were recovered from project-specific configuration and verified against their deployed hashes. The remaining values include email/SMS credentials and platform-generated values that must be retrieved or regenerated before enabling affected services after recovery. Custom database role passwords must also be reprovisioned. The encrypted kit and RESTORE.md document exact recovery coverage and steps.
+
+## Post-backup service check
+
+'''+json.dumps(receipt['post_backup_service_check'],indent=2)+'''\n
+No service restart or application-data write was needed. The short-lived export login file was removed. Detailed evidence is in BACKUP-DELIVERY-VERIFIED.json and in the encrypted recovery kit.
+'''
+(R/'BACKUP-STATUS.md').write_text(summary)
+for name,body in [('BACKUP-STATUS.md',summary.encode()),('RESTORE.md',(R/'export/RESTORE.md').read_bytes())]:
+ s3.put_object(Bucket=bucket,Key='backups/nu-dental/database/2026-12-03/'+name,Body=body,ACL='private',ContentType='text/markdown')
+print(json.dumps({'stage':'spaces_full_readback_verified','bytes':count,'sha256':h.hexdigest(),'anonymous_status':status,'owner_only_acl':True}),flush=True)

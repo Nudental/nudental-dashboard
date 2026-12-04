@@ -1,0 +1,112 @@
+// Offline differential tests: real source, synthetic data, intercepted mail/SMS/database operations.
+// No Supabase or Resend requests can leave this harness. It exposes no Node imports to evaluated code.
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {stripTypeScriptTypes}=require('node:module');
+const candidate=JSON.parse(fs.readFileSync(path.join(__dirname,'edge-function-candidate.json'),'utf8'));
+const oldOrigin='https://nudentalr1699.builtwithrocket.new',newOrigin='https://nudashboard.com';
+const frozen=Date.parse('2026-12-03T15:00:00Z');
+class FixedDate extends Date {constructor(...a){super(...(a.length?a:[frozen]));}static now(){return frozen;}}
+const person={id:'test-user',full_name:'Synthetic Reviewer',email:'reviewer@example.invalid',phone:'+12025550101',office_id:'test-office',role:'regional_manager'};
+const order={id:'test-request',office_name:'Eatontown',request_type:'Back Staff',priority:'Routine',is_monthly_request:true,submitted_by_name:'Synthetic Requester',requester_email:'requester@example.invalid',request_month:'2026-12',items:[{name:'Test gloves',item_name:'Test gloves',qty:3,requested_qty:3,unit:'box',unit_type:'box',priority:'Routine'}],notes:'Offline test',created_at:'2026-12-03T15:00:00Z'};
+const batch={id:'test-request',office_id:'Eatontown',request_month:'2026-12',requested_by:'test-user',reviewer_notes:'Synthetic note',batch_status:'under_review',requested_by_profile:person};
+const urgent={id:'test-request',office_id:'Eatontown',requested_by:'test-user',item_name:'Test gloves',requested_qty:3,current_qty_on_hand:0,unit_type:'box',urgency_level:'high',reason:'Synthetic test',needed_by_date:'2026-12-04',created_at:'2026-12-03T15:00:00Z',acknowledged_by_profile:person};
+const fixtures={user_profiles:[person],offices:[{id:'test-office',name:'Eatontown',is_active:true}],daily_entries:[{office_id:'test-office',entry_date:'2026-12-03',collection:750,production_amount:1000,collection_amount:750,new_patients:2,no_shows:1,treatment_presented:1000,treatment_accepted:500,status:'approved',provider_name:'Synthetic Provider'}],office_goals:[{production_goal:10000,monthly_target:9000}],huddles:[{id:'test-huddle',status:'submitted'}],huddle_provider_blocks:[{scheduled_today:1200}],action_items:[{task_status:'completed',due_date:'2026-12-04',priority_level:'medium'}],management_settings:[],supply_request_batches:[batch],urgent_supply_requests:[urgent],supply_request_items:[{item_name:'Test gloves',requested_qty:3,approved_qty:2,unit_type:'box',item_status:'approved'}],office_supply_inventory:[],supply_fulfillment_logs:[],order_requests:[]};
+const copy=x=>JSON.parse(JSON.stringify(x));
+async function execute(f,files,test){
+ const calls=[],logs=[];let handler;
+ function rows(table){assert.ok(table in fixtures,'Unknown fixture table '+table);return copy(test.empty&&table!=='management_settings'?[]:fixtures[table]);}
+ function chain(kind,name,args=[]){
+  const operations=[];let single=false;
+  const p=new Proxy({}, {get(_target,key){
+   if(key==='then')return (resolve,reject)=>{try{
+    calls.push({kind,name,args,operations:copy(operations)});
+    let data=kind==='rpc'?[copy(person)]:rows(name);
+    if(name==='management_settings'&&test.disabled)data=[{setting_value:{enabled:false,global_enabled:false}}];
+    if(name==='management_settings'&&test.delivery&&operations.some(a=>a[0]==='eq'&&String(a[2]).startsWith('report_delivery_')))data=[{setting_value:{global_enabled:true,global_recipients:['additional@example.invalid'],global_cc:['cc@example.invalid'],global_bcc:['bcc@example.invalid']}}];
+    if(single)data=data[0]??null;
+    resolve({data,error:null,count:Array.isArray(data)?data.length:0});
+   }catch(e){reject(e);}};
+   return (...a)=>{operations.push([key,...a]);if(key==='single'||key==='maybeSingle')single=true;return p;};
+  }});return p;
+ }
+ const context={Date:FixedDate,Request,Response,Headers,URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,console:{log(){},warn(){},error(...a){logs.push(a.map(String).join(' '));}},
+  Deno:{env:{get:key=>test.missingKey&&key==='RESEND_API_KEY'?undefined:key==='SUPABASE_URL'?'https://synthetic.invalid':key.endsWith('EMAIL')?'sender@example.invalid':'synthetic-secret'},serve:fn=>handler=fn},
+  serve:fn=>handler=fn,
+  createClient:()=>({from:table=>chain('table',table),rpc:(name,args)=>chain('rpc',name,[args])}),
+  startSyncRun:async(...args)=>{calls.push({kind:'sync-start',args});return 'test-run';},
+  finishSyncRun:async(...args)=>{calls.push({kind:'sync-finish',args});},failSyncRun:async(id,e)=>{calls.push({kind:'sync-fail',id,error:e.message});},
+  fetch:async(url,options={})=>{
+   const u=new URL(url);calls.push({kind:'fetch',url:String(url),method:options.method||'GET',headers:options.headers||{},body:options.body||null});
+   if(u.hostname==='synthetic.invalid'){
+    assert.equal(options.method||'GET','GET','Unexpected REST mutation');
+    const table=u.pathname.split('/').pop();return Response.json(rows(table));
+   }
+   if(u.hostname==='api.resend.com')return Response.json(test.mailFailure?{message:'Simulated delivery failure'}:{id:'test-email'},{status:test.mailFailure?503:200});
+   if(u.hostname==='api.twilio.com')return Response.json({sid:'test-sms',status:'queued'});
+   throw new Error('Blocked network destination: '+u.hostname);
+  }
+ };
+ vm.createContext(context,{codeGeneration:{strings:false,wasm:false}});
+ const source=files.find(x=>x.name.endsWith('index.ts')).content.replace(/^import\s+[^\n]+;?\s*$/gm,'');
+ const js=stripTypeScriptTypes(source,{mode:'strip'});
+ new vm.Script(js,{filename:f.slug+'.js'}).runInContext(context,{timeout:2000});
+ assert.equal(typeof handler,'function');
+ const method=test.method||'POST';
+ const req=new Request('https://test.invalid/function',{method,headers:{'Content-Type':'application/json'},...(method==='OPTIONS'?{}:{body:test.malformed?'not-json':JSON.stringify(test.body||{})})});
+ const response=await handler(req);
+ assert.ok(response instanceof Response,f.slug+' must return Response');
+ const responseBody=await response.text();
+ if(test.send){
+  assert.equal(response.status,200,f.slug+'/'+test.name+' '+responseBody+' '+logs.join(' | '));
+  assert.ok(calls.some(x=>x.kind==='fetch'&&x.url==='https://api.resend.com/emails'),f.slug+'/'+test.name+' must render and simulate email');
+  const responseJson=JSON.parse(responseBody);assert.notEqual(responseJson.success,false,f.slug+'/'+test.name+' '+responseBody);
+ }
+ return {status:response.status,headers:[...response.headers],body:responseBody,calls};
+}
+const tests=[];
+const add=(slug,name,body,more={})=>tests.push({slug,name,body,...more});
+for(const f of candidate.functions){
+ add(f.slug,'CORS preflight',null,{method:'OPTIONS'});
+ add(f.slug,'simulated mail failure',{}, {mailFailure:true});
+}
+for(const type of ['welcome','password_reset','supply_request_submitted','urgent_supply_request','entry_submitted','entry_approved','entry_rejected','entry_needs_review','insurance_verification','insurance_verification_pdf','year_comparison_report','data_pipeline_alert']){
+ const data={office_name:'Eatontown',role_label:'Staff',reset_url:'https://nudashboard.com/reset-password#synthetic-token',set_password_url:'https://nudashboard.com/reset-password#synthetic-token',report_type:'Synthetic comparison',metrics:['collection'],year_range:2,month_year:'2026-12',request_month:'2026-12',item_name:'Test gloves',submitted_by:'Synthetic Requester'};
+ if(type!=='year_comparison_report')data.app_url=newOrigin;
+ add('send-email',type,{email_type:type,recipient_email:person.email,recipient_name:person.full_name,data,attachments:[{filename:'synthetic.txt',content:'dGVzdA=='}]},{send:true});
+}
+add('send-email','custom app URL preserved',{email_type:'year_comparison_report',recipient_email:person.email,data:{app_url:'https://qa.example.invalid'}},{send:true});
+const task={assignee_email:person.email,assignee_name:person.full_name,task_title:'Synthetic task',due_date:'2026-12-04',priority:'high',office_name:'Eatontown'};
+add('send-task-email','default portal link',task,{send:true});add('send-task-email','custom app URL preserved',{...task,app_url:'https://qa.example.invalid'},{send:true});
+const pace={office_id:'test-office',office_name:'Eatontown',current_collected:1000,pace_target:5000,monthly_target:9000,production_goal:10000,days_in_month:31,current_day:15,days_remaining:16,month_year:'2026-12',recipient_emails:[{email:person.email}]};
+add('pace-alert','below target',pace,{send:true});add('pace-alert','above target skips',{...pace,current_collected:6000});add('pace-alert','custom app URL preserved',{...pace,app_url:'https://qa.example.invalid'},{send:true});
+for(const type of ['Front Desk','Back Staff','Dental Supply','Clinical'])add('order-request-notifications',type,{...order,request_type:type},{send:true});
+add('order-request-notifications','urgent clinical',{...order,request_type:'Clinical',is_urgent_clinical_supply:true,item_name:'Test gloves',requested_qty:3,current_qty_on_hand:0,unit_type:'box',needed_by_date:'2026-12-04',reason:'Synthetic test'},{send:true});
+for(const type of ['monthly','urgent'])for(const status of type==='monthly'?['approved','partially_fulfilled','fulfilled','rejected','under_review']:['acknowledged','in_process','fulfilled','denied'])add('supply-status-emails',type+'/'+status,{type,record_id:'test-request',new_status:status},{send:true});
+add('supply-status-emails','unsupported status skips',{type:'monthly',record_id:'test-request',new_status:'draft'});
+for(const slug of ['weekly-performance-snapshot','monthly-executive-digest','rcm-weekly-digest','eod-summary-digest']){
+ add(slug,'nonempty synthetic data',{}, {send:true});add(slug,'no recipients',{}, {empty:true});
+ if(['monthly-executive-digest','rcm-weekly-digest'].includes(slug))add(slug,'disabled schedule',{}, {disabled:true});
+ if(['monthly-executive-digest','rcm-weekly-digest'].includes(slug))add(slug,'additional recipients and CC/BCC',{}, {delivery:true,send:true});
+}
+for(const slug of ['send-email','send-task-email','pace-alert','order-request-notifications','supply-status-emails'])add(slug,'malformed request',{}, {malformed:true});
+// Exercise a delivery-provider failure on valid, notification-producing requests, too.
+for(const f of candidate.functions){const sample=tests.find(t=>t.slug===f.slug&&t.send);add(f.slug,'provider failure with valid input',sample.body,{mailFailure:true});}
+async function main(){
+ const results=[];let simulatedEmails=0,simulatedSms=0;
+ for(const test of tests){
+  const f=candidate.functions.find(x=>x.slug===test.slug);
+  const before=await execute(f,f.original_files,test),after=await execute(f,f.files,test);
+  let expected=JSON.stringify(before).split(oldOrigin).join(newOrigin);
+  if(f.slug==='order-request-notifications')expected=expected.split('?tab=clinical-supply&').join('?tab=monthly-supply&');
+  assert.deepEqual(copy(after),JSON.parse(expected),test.slug+'/'+test.name+': unexpected behavior change');
+  const emails=after.calls.filter(x=>x.kind==='fetch'&&x.url==='https://api.resend.com/emails');
+  const sms=after.calls.filter(x=>x.kind==='fetch'&&x.url.includes('api.twilio.com'));
+  if(test.send&&['default portal link','below target','nonempty synthetic data','year_comparison_report'].includes(test.name))assert.ok(emails.some(x=>JSON.parse(x.body).html.includes(newOrigin)),test.slug+' must use new origin');
+  simulatedEmails+=emails.length;simulatedSms+=sms.length;
+  results.push({function:test.slug,case:test.name,status:after.status,simulated_email_calls:emails.length,simulated_sms_calls:sms.length,pass:true});
+ }
+ const report={checked_at:new Date().toISOString(),offline:true,external_messages_sent:0,production_database_operations:0,functions:candidate.functions.length,cases:results.length,simulated_email_calls:simulatedEmails,simulated_sms_calls:simulatedSms,assertion:'Responses, headers, subjects, recipients, CC/BCC, reply-to, attachments, SMS, metrics, database calls and logging remain identical except approved URL substitutions.',results};
+ fs.writeFileSync(path.join(__dirname,'notification-test-results.json'),JSON.stringify(report,null,2)+'\n');
+ console.log(JSON.stringify({...report,results:undefined}));
+}
+main().catch(e=>{console.error(e.stack);process.exitCode=1;});

@@ -1,0 +1,40 @@
+# Security and compliance boundaries
+
+## Public shared state
+
+This repository is public. Commit architecture, metadata-only schema contracts, credential-free code/templates, source hashes, synthetic fixtures, and private-artifact locators only. Never commit `.env` files, raw tokens, API secrets, OAuth refresh tokens, passwords, private keys, keyrings, connection strings with credentials, database dumps, backup archives, or private configuration. `.env.example` contains names with empty values only. Required environment names belong in documentation; values belong in an authorized secret store.
+
+No patient names, PHI, sample real patient records, patient IDs linked to clinical/financial information, contact details, chart exports, attachments, screenshots, or patient-bearing logs may appear in shared docs, agent changelogs, PRs, issues, chat, or CI artifacts. Use structural metadata, aggregate results that do not identify individuals, or clearly synthetic examples (`example.invalid` / `example.test`). Schema column names such as a patient-name column are metadata, not permission to export the column's values.
+
+The private recovery guides and data remain outside Git. The public reference index records paths, classifications, sizes and hashes, not file contents. Even encrypted archives are excluded because they contain production data and should remain in access-controlled backup storage with the password separate.
+
+## HIPAA boundary and evidence limits
+
+HIPAA Security Rule safeguards include administrative, physical and technical protections for ePHI. HHS cloud guidance treats applicable cloud arrangements and business-associate obligations as matters requiring the organization's assessment and agreements; encryption alone does not settle those obligations. This handoff is an engineering boundary, not a legal/compliance certification. See [HHS Security Rule overview](https://www.hhs.gov/hipaa/for-professionals/security/laws-regulations/index.html) and [HHS cloud guidance](https://www.hhs.gov/hipaa/for-professionals/special-topics/health-information-technology/cloud-computing/index.html).
+
+The organization's BAAs, risk assessment, retention policy, personnel authorization, incident process, cloud product eligibility and HIPAA configuration were not verified here. Supabase documents specific HIPAA-project requirements; do not infer enablement from the existence of a Supabase project or successful encrypted backup. See [Supabase HIPAA projects](https://supabase.com/docs/guides/platform/hipaa-projects).
+
+Codex, Claude Code and Antigravity do not gain PHI access or vendor-contract coverage merely by reading this repository. Work from sanitized metadata and synthetic data by default. Any authorized production-data work belongs in the approved private environment and must remain outside public agent state.
+
+## Credentials and recovery material
+
+- Retrieve credentials only through the authorized provider/host or approved private recovery process. Never request or paste secret values into a shared prompt. Do not upload keys to online validators.
+- Use environment names and secure file locators. Do not copy account-wide management credentials into application settings or public clients. Browser-visible client identifiers are not authorization to expose service-role or provider keys.
+- Check target project, account, scope and intended action before using a credential. Maintain TLS and SSH host-key verification. Do not rotate credentials, weaken controls, grant broad access, or change RLS just to make a test pass.
+- Respect private-file ACLs, `umask 077`, and private object ACLs. Keep decrypted material outside this checkout and any web-served/synchronized-public folder. Archive passwords stay separate from cloud archive objects.
+- A credential-like legacy literal and example-password defaults were removed from the proposed working tree. Existing Git history was not rewritten and live credentials were not rotated. The owner must privately assess revocation/rotation and historical exposure; a clean tip scan does not make old history safe.
+- If a new exposure is suspected, stop publishing the affected material, report the category/path privately without the value, preserve appropriate evidence, and coordinate removal/rotation with the owner. Do not independently rewrite shared history or declare a breach conclusion.
+
+## Safe verification
+
+Allowed by this handoff: local Git inspection; hash comparison of an explicitly supplied private archive; static source checks; schema/catalog-only SQL; service/timer status; existing provider/Worker configuration metadata; homepage/API health requests; and already-authorized status-only telemetry reads. Save only sanitized summaries.
+
+Not authorized merely by this handoff: running collectors, applying migrations, restarting services, deploying, restoring over production, authenticating as a patient, reading patient rows, exporting claims/charts, sending email/SMS/OTP, submitting payroll or banking actions, purchasing supplies, clinical writes, ad changes, or enabling schedules. Do not follow a read-only check with a write because the read succeeded.
+
+Use existing isolated fixtures for behavior tests. A test must stub network/process/provider side effects or target an explicitly approved isolated environment. Function `OPTIONS` success, an HTTP 200 homepage, or an archive checksum is not proof of end-to-end authorization or restoration.
+
+## Pre-push audit
+
+Run `node tools/audit-agent-shared.cjs`, inspect the staged file list and `git diff --check`, and manually review new docs, fixtures and generated metadata. The checker detects forbidden artifacts, common credential formats, links/manifests and required shared files. It does not identify every secret, PHI instance, or policy defect. Its scope is the current tracked/candidate tree, not a forensic audit of all Git history or provider accounts.
+
+Never force-add an ignored sensitive file. Do not bypass checks with `--no-verify`. Preserve exact script provenance: archived recovery scripts are inert `.txt` snapshots, not commands to execute from this repository. Review and copy them into an authorized private workspace only when their effects and target are explicitly approved.
