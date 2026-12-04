@@ -1,0 +1,85 @@
+import os,json,hashlib,tarfile,shutil
+from pathlib import Path
+from datetime import datetime,timezone
+os.umask(0o077)
+R=Path.home()/'.cache/nu-portal-db-backup-20261203';E=R/'export'
+def sha(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  for b in iter(lambda:f.read(8*1024*1024),b''):h.update(b)
+ return h.hexdigest()
+db=json.loads((E/'DATABASE-VERIFIED.json').read_text())
+backend=json.loads((E/'BACKEND-VERIFIED.json').read_text())
+unavailable=backend['edge_secret_values_unavailable']
+guide='''# NU Portal database and service recovery kit — December 3, 2026
+
+This is a confidential, encrypted recovery companion to the source and deployed-link-fix archives already saved on HomeNAS and DigitalOcean Spaces on December 3. It contains patient, staff, authentication, financial, and integration data. Keep it private. Do not run the recovered application, cron jobs, or integration scripts merely to inspect the backup.
+
+## Contents and capture consistency
+
+- Supabase project `siwtadgdqtvxoztnxzhx`: PostgreSQL 17.6 logical custom archive, roles without passwords, extension inventory, schema, row-level security policies, grants, functions, triggers, sequences, authentication and Storage metadata.
+- Database snapshot started **2026-12-03 16:54:25 UTC / 11:54:25 a.m. Eastern**. All 353 tables and 1,171,575 rows were accounted for against the same repeatable-read snapshot. Two pg_net extension tables omitted from pg_dump are saved as supplemental COPY streams. Do not replay the HTTP request queue during restore.
+- All 126 Storage objects across 6 private buckets, with original bucket/path metadata, content types, sizes, and SHA-256 hashes. Downloads were checked against the database snapshot metadata. Storage file bodies are separate from the database archive.
+- All 26 live Edge Functions and their 33 source files; project/Auth/PostgREST/Realtime/Storage/database configuration; encryption root key; project-scoped API keys; secret inventory and recoverable secret values.
+- Online SQLite backups of the live middleware's nonempty databases, plus compensation snapshots, current runtime source, relevant private integration configuration, service units, and Python runtime/dependency inventory. See BACKEND-VERIFIED.json for each database's capture time, table counts, and integrity check. These captures are individually consistent; they are not one distributed transaction with Supabase.
+- Export and validation scripts, signed package provenance, and the TLS certificate used for the verified read-only database connection.
+
+## Verification performed
+
+The PostgreSQL custom archive was fully decoded by pg_restore without connecting to a target database. Every decoded table's row count, including supplemental COPY data, matched the snapshot inventory. All downloaded Storage file hashes were checked. Every SQLite copy passed `PRAGMA integrity_check`. SHA256SUMS.json covers every file inside this kit except the manifest itself. The final encrypted archive is separately tested and both destination copies are downloaded/read back and hashed; see the delivery receipt outside this kit.
+
+**A full restore into a separate Supabase project has not been performed.** Archive decoding and count/integrity checks do not prove all version-dependent restore steps. There was no production shutdown, deployment, email send, or application-data mutation for this backup. A short-lived Supabase CLI read-only login was used for export; it is not part of the recovery kit.
+
+## Open the backup
+
+Use 7-Zip/NanaZip to decrypt the outer `.7z` archive, then extract the enclosed `.tar.gz` into an access-restricted directory. Do not extract into a public web directory or a synced shared folder. The archive password is stored separately at:
+
+- `\\\\HomeNAS.local\\Personal\\Backup-Recovery\\NU-Dental\\NU-Portal-Rocket-backup-2026-12-03.password.txt`
+- `C:\\Users\\admas\\Documents\\Backup Recovery\\NU Dental\\NU-Portal-Rocket-backup-2026-12-03.password.txt`
+
+The password was not uploaded to DigitalOcean. Preserve at least one of those recovery-password copies.
+
+## Restore procedure — isolated destination first
+
+1. Provision an isolated Supabase destination using a compatible PostgreSQL 17 version and the extensions listed in configuration/extensions.json. Keep its public routes, scheduled jobs, email, SMS, payroll, banking, and Dentrix outbound actions disabled. Do not restore directly over the live project.
+2. Inspect `pg_restore --list database.dump` and archive-toc.txt. This is a full raw logical archive, including Supabase-owned objects. A newly provisioned Supabase project already contains managed Auth/Storage/Realtime schemas and roles. Prepare a reviewed restore list that avoids recreating conflicting managed objects while retaining application schema, policies, functions, grants, and data. Follow the current Supabase migration/restore documentation linked below. Do not use an unreviewed `--clean` command against production.
+3. Review roles.sql before applying to the destination; exclude source-only service/ephemeral CLI roles and grants and reconcile with destination-managed roles. Custom-role passwords were intentionally not exported and must be reset/reprovisioned. Use the destination's database credentials, not the expired source export login.
+4. Restore schema and data in dependency order from database.dump using the reviewed TOC. Validate constraints, sequences, policies, privileges, extensions, auth users, and every table count against table-inventory.json. Supplemental/manifest.json records extension-owned net tables. Preserve their evidence, but do not replay old outbound HTTP jobs. Keep cron schedules disabled until the recovered integrations are validated.
+5. The source pgsodium root key is preserved in configuration/encryption-root-key.json. An authorized administrator must plan its secure application to the isolated target before relying on encrypted Vault data; merely importing encrypted rows with a different root key is insufficient. Do not apply this key to a currently used, unrelated project. Treat all files in configuration/ as secrets.
+6. Recreate private Storage buckets using storage/buckets.json and upload the file bodies using storage/download-manifest.json to their recorded bucket/key, preserving MIME types. The object file names in this kit are hashed identifiers; use the manifest mapping. Reconcile storage metadata and verify download hashes and private access on the target. SQL metadata alone does not restore file bodies.
+7. Recreate the 26 Edge Functions from functions-live.json and configuration/edge-functions.json, retaining entry points and authentication settings. Restore the values in configuration/edge-secret-values-recovered.json only after reviewing environment-specific URLs and credentials. See edge-secret-recovery-status.json for exact recovery coverage. Supabase's secret-list endpoint returns hashes rather than plaintext. Rotate or retrieve missing values through the respective provider before enabling affected functions. Destination-generated Supabase keys, JWKS, database URLs, and project identifiers should normally be regenerated/rebound rather than copied from the source.
+8. Restore backend/home-openclaw files to their documented paths on a compatible isolated host. Recreate the Python environment from the saved runtime inventory; do not run historical one-off repair/backfill scripts. Restore the SQLite files only while the destination middleware is stopped, set private ownership/permissions, and restore recorded symlinks. Rebind provider, project, and tunnel settings as needed. Session/OAuth credentials can expire and may require fresh sign-in/consent. Integration exports and external provider account data are not a backup of the providers themselves.
+9. Pair with the deployed frontend/link-fix and source archives from backups/nu-dental/rocket/2026-12-03. Test sign-in, office scoping, dashboard reads, storage downloads, and representative integrations without sending messages or submitting transactions. Enable schedules and public routing only after validation and an approved cutover.
+
+## Recovery limits
+
+This is a one-time point-in-time backup, not scheduled continuous backup or a full DigitalOcean machine image. It does not include account-wide Supabase management credentials, custom database-role passwords, raw private values that Supabase does not expose, all host services unrelated to NU Portal, DNS/registrar account recovery, or complete data held by upstream providers. The source and deployed frontend archives are separate companions. Project configuration APIs can return masked values; confirm provider credentials during isolated recovery.
+
+Deployed Edge secret values unavailable from the existing project-specific configuration (some are platform-generated):
+
+'''
+guide+='\n'.join('- `'+n+'`' for n in unavailable)
+guide+='''
+
+Official recovery references:
+- https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore
+- https://supabase.com/docs/guides/platform/backups
+- https://www.postgresql.org/docs/17/app-pgrestore.html
+'''
+(E/'RESTORE.md').write_text(guide)
+support=E/'backup-tooling';support.mkdir(exist_ok=True)
+for name in ['prepare-pg-tools.py','export-database.py','export-storage-config.py','verify-database.py','export-backend.py','seal-export.py','tool-provenance.json','supabase-prod-ca-2021.crt']:
+ if (R/name).is_file():shutil.copyfile(R/name,support/name)
+entries=[]
+for p in sorted(E.rglob('*')):
+ if p.is_symlink():raise RuntimeError('Unexpected link in export')
+ if p.is_file() and p.name!='SHA256SUMS.json':entries.append({'path':str(p.relative_to(E)),'bytes':p.stat().st_size,'sha256':sha(p)})
+(E/'SHA256SUMS.json').write_text(json.dumps(entries,indent=2))
+archive=R/'NU-Portal-database-recovery-2026-12-03.tar.gz'
+with tarfile.open(archive,'w:gz',compresslevel=1) as tar:tar.add(E,arcname='nu-portal-database-recovery')
+with tarfile.open(archive,'r:gz') as tar:
+ for item in tar:
+  if item.issym() or item.islnk() or item.name.startswith('/') or '..' in Path(item.name).parts:raise RuntimeError('Unsafe archive path')
+receipt={'completed_at':datetime.now(timezone.utc).isoformat(),'archive':archive.name,'bytes':archive.stat().st_size,'sha256':sha(archive),'manifest_files':len(entries),'uncompressed_files_bytes':sum(x['bytes'] for x in entries),'supabase_tables':353,'supabase_rows':1171575,'storage_objects':126,'sqlite_databases':len(backend['sqlite']),'sqlite_rows':sum(sum(d['table_counts'].values()) for d in backend['sqlite']),'edge_functions':26,'edge_secret_values_recovered':backend['edge_secret_values_recovered'],'edge_secret_values_unavailable':unavailable,'full_target_restore_performed':False}
+(R/'package-receipt.json').write_text(json.dumps(receipt,indent=2))
+print(json.dumps(receipt),flush=True)

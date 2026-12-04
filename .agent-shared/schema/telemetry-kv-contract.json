@@ -1,0 +1,186 @@
+{
+  "verification": "VERIFIED",
+  "evidence_date_eastern": "2026-12-03",
+  "source": "Live Cloudflare Worker binding settings, systemd timer, and static collector source inspection; no KV data records or authentication values exported.",
+  "worker": "nudental-social",
+  "hostname": "social.nudashboard.com",
+  "account_id": "bb68903c71e87ad09ab75f89ee66c2da",
+  "bindings": [
+    {
+      "name": "SOCIAL_MEDIA",
+      "type": "kv_namespace",
+      "namespace_id": "5466d86693974c48b8d5e048ac3a1332",
+      "verification": "VERIFIED"
+    },
+    {
+      "name": "SOCIAL_AUTH",
+      "type": "kv_namespace",
+      "namespace_id": "5cecb62accc140aa9f9b326446d131b4",
+      "verification": "VERIFIED",
+      "boundary": "Never export authentication values to shared state."
+    },
+    {
+      "name": "SOCIAL_POSTS",
+      "type": "kv_namespace",
+      "namespace_id": "c3fc0fc36bda4a43b09c2b5a517bad5c",
+      "verification": "VERIFIED"
+    },
+    {
+      "name": "DB",
+      "type": "d1",
+      "database_id": "1c8b6b7e-2ddf-4705-9220-65c2dafcf0a3",
+      "verification": "VERIFIED",
+      "schema_verification": "ASSUMED",
+      "reason": "Read-only metadata request returned HTTP 403; no schema exported or permission expanded."
+    }
+  ],
+  "tnt": {
+    "verification": "VERIFIED",
+    "source_path": "/home/openclaw/.local/lib/tnt-dental-collector/tnt_dental_collector.py",
+    "source_sha256": "b43dbf40bc70bb84b1d260f1b5e01414862d80351bbbb41a3bb7ae2fb802de13",
+    "provider_access": "GET only; separate KV PUT for cache publication",
+    "required_env_names": [
+      "TNT_DENTAL_API_BASE_URL",
+      "TNT_DENTAL_API_KEY"
+    ],
+    "timer": {
+      "unit": "tnt-dental-collector.timer",
+      "on_calendar": "*-*-* 07:15:00 America/New_York",
+      "persistent": true,
+      "randomized_delay_seconds": 120
+    },
+    "offices": {
+      "barnegat": "Barnegat",
+      "brick": "Brick",
+      "eatontown": "Eatontown",
+      "staten_island": "Staten Island"
+    },
+    "scope_keys": [
+      "all",
+      "barnegat",
+      "brick",
+      "eatontown",
+      "staten_island"
+    ],
+    "record_types": [
+      "ads_campaign",
+      "ads_campaign_device",
+      "ads_conversion_action",
+      "web_site",
+      "web_channel",
+      "search_site_device_country",
+      "leads"
+    ],
+    "data_key": "growth_tnt_dental_v1",
+    "status_key": "growth_tnt_dental_status_v1",
+    "data_shape": {
+      "version": "integer, currently 1",
+      "brand": "dental",
+      "generatedAt": "UTC ISO timestamp",
+      "source": "{name, latestBuiltAt, minDate, maxDate, storedRows by record type}",
+      "offices": "map office code to {name, site, minDate, maxDate, rowCount, checkedAt}",
+      "periods": "map period name to {from,to}",
+      "data": "map scope -> period -> aggregate metrics",
+      "monthly": "map scope -> monthly aggregate array",
+      "daily": "map scope -> daily aggregate array",
+      "notes": "metric interpretation strings"
+    },
+    "daily_fields": [
+      "date",
+      "spend",
+      "clicks",
+      "impressions",
+      "conversions",
+      "convCalls",
+      "convForms",
+      "sessions",
+      "paidSessions",
+      "searchClicks",
+      "ctmCalls",
+      "adderForms",
+      "flagged"
+    ],
+    "period_names": [
+      "last_7",
+      "last_30",
+      "last_90",
+      "month_to_date",
+      "last_full_month",
+      "year_to_date"
+    ],
+    "status_fields": [
+      "source",
+      "brand",
+      "mode",
+      "checkedAt",
+      "lastSuccess",
+      "error",
+      "through",
+      "since",
+      "latestBuiltAt",
+      "storedRows",
+      "apiCalls",
+      "rowsWritten",
+      "duplicateKeys",
+      "payloadBytes"
+    ],
+    "local_cache": "/home/openclaw/.local/share/tnt-dental-collector/tnt_dental.sqlite3",
+    "rules": [
+      "Unknown source/day coverage is null, not zero.",
+      "Recompute aggregate ratios from summed components; do not average daily ratios.",
+      "Paid sessions are not ad clicks.",
+      "Retain reconciliation flags and provenance; no patient-level payload in shared docs."
+    ]
+  },
+  "direct": {
+    "verification": "VERIFIED",
+    "source_path": "/home/openclaw/social_worker/sprint_telemetry.py",
+    "source_sha256": "93b0610a874b570acdf7400fb4a0b48fc741709dca5dced98800ca72b6b86295",
+    "key": "growth_sprint_telemetry_v1",
+    "root_brand_isolation": "Dental writes root.dental and preserves other brand payloads.",
+    "dental_fields": [
+      "brand",
+      "version",
+      "since",
+      "until",
+      "sprint01Since",
+      "timezone",
+      "fetchedAt",
+      "sources",
+      "summary",
+      "dailyTimeline",
+      "demographics",
+      "offices",
+      "adsets",
+      "campaigns",
+      "errors"
+    ],
+    "verified_provider_code": [
+      "Meta",
+      "Google Ads in the broader script"
+    ],
+    "direct_ga4_gbp_verification": "ASSUMED",
+    "direct_ga4_gbp_reason": "No direct GA4/GBP calls found in the inspected sprint script; separate intended telemetry family must remain separate from TNT pending source confirmation.",
+    "tnt_ingestion_in_this_script": false
+  },
+  "backup_coverage": {
+    "verification": "VERIFIED",
+    "boundary": "No KV/D1 or TNT local-cache data backup is established by the earlier core Dashboard database archive; this file is metadata only."
+  },
+  "worker_secret_binding_names": [
+    "DENTAL_IG_APP_SECRET",
+    "DENTAL_IG_WEBHOOK_VERIFY",
+    "GROWTH_AMAZON_REPORT_SECRET",
+    "GROWTH_META_COFFEE_ACCOUNT",
+    "GROWTH_META_COFFEE_TOKEN",
+    "GROWTH_RELEASE_KEY",
+    "GROWTH_SHOPIFY_SIGNING_SECRET",
+    "LI_SECRET",
+    "PUBLISH_KEY"
+  ],
+  "worker_nonsecret_binding_names": [
+    "LI_COMPANY",
+    "LI_ID",
+    "LI_REDIRECT"
+  ]
+}

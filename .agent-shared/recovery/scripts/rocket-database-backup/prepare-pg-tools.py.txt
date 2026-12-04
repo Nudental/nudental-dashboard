@@ -1,0 +1,39 @@
+"""Download verified PostgreSQL client packages into a private user directory; no service or system install."""
+from pathlib import Path
+import requests,subprocess,gzip,hashlib,json,os
+root=Path.home()/'.cache/nu-portal-db-backup-20261203';root.mkdir(mode=0o700,exist_ok=True)
+tools=root/'pg-tools';tools.mkdir(exist_ok=True)
+base='https://apt.postgresql.org/pub/repos/apt/'
+def get(url):
+ r=requests.get(url,timeout=90);r.raise_for_status();return r.content
+key=root/'pgdg.asc';key.write_bytes(get('https://www.postgresql.org/media/keys/ACCC4CF8.asc'))
+info=subprocess.check_output(['gpg','--batch','--with-colons','--show-keys',str(key)],text=True,stderr=subprocess.DEVNULL)
+assert 'B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8' in info,'Wrong PostgreSQL signing key'
+keyring=root/'pgdg.gpg'
+if not keyring.exists():subprocess.run(['gpg','--batch','--dearmor','--output',str(keyring),str(key)],check=True)
+release=root/'InRelease';release.write_bytes(get(base+'dists/noble-pgdg/InRelease'))
+subprocess.run(['gpgv','--keyring',str(keyring),str(release)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+index_path='main/binary-amd64/Packages.gz';index=get(base+'dists/noble-pgdg/'+index_path)
+line=next(x.strip().split() for x in release.read_text().splitlines() if x.strip().endswith(' '+index_path) and len(x.strip().split()[0])==64)
+assert hashlib.sha256(index).hexdigest()==line[0] and len(index)==int(line[1])
+packages=[]
+for block in gzip.decompress(index).decode().split('\n\n'):
+ fields={}
+ for line in block.splitlines():
+  if line and not line[0].isspace() and ': ' in line:
+   k,v=line.split(': ',1);fields[k]=v
+ if fields.get('Package') in ['postgresql-client-17','libpq5']:packages.append(fields)
+chosen={}
+for name in ['postgresql-client-17','libpq5']:
+ options=[p for p in packages if p['Package']==name];assert options,name
+ selected=options[0]
+ for p in options[1:]:
+  if subprocess.run(['dpkg','--compare-versions',p['Version'],'gt',selected['Version']]).returncode==0:selected=p
+ data=get(base+selected['Filename']);assert hashlib.sha256(data).hexdigest()==selected['SHA256']
+ target=root/Path(selected['Filename']).name;target.write_bytes(data)
+ subprocess.run(['dpkg-deb','--extract',str(target),str(tools)],check=True)
+ chosen[name]={'version':selected['Version'],'sha256':selected['SHA256']}
+env=dict(os.environ,LD_LIBRARY_PATH=str(tools/'usr/lib/x86_64-linux-gnu'))
+version=subprocess.check_output([str(tools/'usr/lib/postgresql/17/bin/pg_dump'),'--version'],env=env,text=True).strip()
+(root/'tool-provenance.json').write_text(json.dumps(chosen,indent=2))
+print(json.dumps({'tools':str(tools),'pg_dump':version,'packages':chosen}))

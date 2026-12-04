@@ -1,0 +1,23 @@
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict'),cp=require('child_process');
+const root=__dirname,validation=path.resolve(root,'../rocket-link-validation'),pkg=path.join(validation,'package');
+const report=JSON.parse(fs.readFileSync(path.join(validation,'release-verification.json'),'utf8'));
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+const files={};
+function walk(dir,prefix=''){for(const e of fs.readdirSync(dir,{withFileTypes:true})){assert.ok(!e.isSymbolicLink());const rel=prefix?prefix+'/'+e.name:e.name;if(e.isDirectory())walk(path.join(dir,e.name),rel);else files[rel]=sha(fs.readFileSync(path.join(dir,e.name)));}}
+walk(pkg);
+assert.equal(Object.keys(files).length,38);
+for(const f of report.baseline_files)if(f.file!=='index.html')assert.equal(files[f.file],f.sha256,'Old asset changed: '+f.file);
+for(const f of report.changed_assets)assert.equal(files[f.new_file],f.sha256,'Candidate changed: '+f.new_file);
+let expected=fs.readFileSync(path.join(validation,'baseline/index.html'),'utf8');
+for(const f of report.changed_assets)expected=expected.split(path.posix.basename(f.old_file)).join(path.posix.basename(f.new_file));
+assert.equal(fs.readFileSync(path.join(pkg,'index.html'),'utf8'),expected);
+const edge=JSON.parse(fs.readFileSync(path.join(validation,'edge-function-candidate.json'),'utf8'));
+for(const f of edge.functions)for(let i=0;i<f.files.length;i++){
+ let s=f.original_files[i].content.split('https://nudentalr1699.builtwithrocket.new').join('https://nudashboard.com');
+ if(f.slug==='order-request-notifications')s=s.split('?tab=clinical-supply&').join('?tab=monthly-supply&');
+ assert.equal(f.files[i].content,s,'Unexpected function change');
+}
+const manifest={created_at:new Date().toISOString(),expected_deployment:report.production_deployment,baseline_commit:report.production_commit,entry:'assets/index-BKMw_G2J-rocket-exit-20261203.js',files,edge_functions:edge.functions.map(f=>({slug:f.slug,baseline_version:f.version,verify_jwt:f.verify_jwt,files:f.files.map(x=>({name:x.name,sha256:sha(x.content)}))}))};
+fs.writeFileSync(path.join(root,'release-manifest.json'),JSON.stringify(manifest,null,2)+'\n');
+cp.execFileSync('tar',['-czf',path.join(root,'frontend.tar.gz'),'-C',validation,'package']);
+console.log(JSON.stringify({files:Object.keys(files).length,functions:edge.functions.length,archive_bytes:fs.statSync(path.join(root,'frontend.tar.gz')).size,validated:true}));

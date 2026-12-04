@@ -1,0 +1,20 @@
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict');
+const root=__dirname,manifest=JSON.parse(fs.readFileSync(path.join(root,'release-manifest.json'),'utf8'));
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+async function main(){
+ const files=Object.entries(manifest.files),checks=[];
+ for(let i=0;i<files.length;i+=6)await Promise.all(files.slice(i,i+6).map(async([name,expected])=>{
+  const r=await fetch('https://nudashboard.com/'+name,{signal:AbortSignal.timeout(30000)});const b=Buffer.from(await r.arrayBuffer());
+  const check={file:name,status:r.status,sha256:sha(b),matches:sha(b)===expected};checks.push(check);assert.equal(r.status,200,name);assert.ok(check.matches,'Live bytes differ: '+name);
+ }));
+ const homepage=await fetch('https://nudashboard.com/',{signal:AbortSignal.timeout(30000)});const html=await homepage.text();assert.equal(homepage.status,200);assert.equal(sha(html),manifest.files['index.html']);assert.ok(html.includes(manifest.entry));
+ const functions=[];
+ for(const f of manifest.edge_functions){
+  const r=await fetch('https://siwtadgdqtvxoztnxzhx.supabase.co/functions/v1/'+f.slug,{method:'OPTIONS',headers:{Origin:'https://nudashboard.com','Access-Control-Request-Method':'POST'},signal:AbortSignal.timeout(30000)});
+  const body=await r.text();assert.equal(r.status,200,'Function preflight: '+f.slug);assert.ok(r.headers.get('access-control-allow-origin'),'Missing CORS: '+f.slug);
+  functions.push({slug:f.slug,method:'OPTIONS',status:r.status,cors:r.headers.get('access-control-allow-origin'),body});
+ }
+ const report={checked_at:new Date().toISOString(),homepage_status:homepage.status,homepage_uses_new_entry:true,public_files_verified:checks.length,files:checks,functions,real_notifications_sent:0,production_data_mutations:0};
+ fs.writeFileSync(path.join(root,'live-http-verification.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({...report,files:undefined}));
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1;});

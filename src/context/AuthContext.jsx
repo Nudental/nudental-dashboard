@@ -4,7 +4,7 @@ import { supabase } from '../services/supabase';
 const AuthContext = createContext(null);
 
 // Fallback local auth for when Supabase is not configured
-const LOCAL_PASS = import.meta.env.VITE_DASHBOARD_PASSWORD || 'nudental2024';
+const LOCAL_PASS = import.meta.env.VITE_DASHBOARD_PASSWORD || '';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -24,7 +24,7 @@ export function AuthProvider({ children }) {
       return () => subscription.unsubscribe();
     } else {
       // Check localStorage for local auth
-      const savedUser = localStorage.getItem('nu_auth_user');
+      const savedUser = LOCAL_PASS ? localStorage.getItem('nu_auth_user') : null;
       if (savedUser) setUser(JSON.parse(savedUser));
       setLoading(false);
     }
@@ -37,7 +37,7 @@ export function AuthProvider({ children }) {
       return data;
     } else {
       // Local password auth fallback
-      if (password === LOCAL_PASS) {
+      if (LOCAL_PASS && password === LOCAL_PASS) {
         const u = { email, id: 'local', role: 'admin' };
         localStorage.setItem('nu_auth_user', JSON.stringify(u));
         setUser(u);

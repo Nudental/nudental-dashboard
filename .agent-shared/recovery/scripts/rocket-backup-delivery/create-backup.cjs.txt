@@ -1,0 +1,25 @@
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),cp=require('child_process');
+const source=path.resolve(__dirname,'../rocket-exit');
+const name='NU-Portal-Rocket-backup-2026-12-03';
+const keyDir='C:/Users/admas/Documents/Backup Recovery/NU Dental';
+const keyPath=path.join(keyDir,name+'.password.txt');
+const archive=path.join(__dirname,name+'.7z');
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+function walk(dir,prefix=''){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{const rel=prefix?prefix+'/'+e.name:e.name;const abs=path.join(dir,e.name);if(e.isSymbolicLink())throw new Error('Unexpected symlink '+rel);return e.isDirectory()?walk(abs,rel):[{path:rel,bytes:fs.statSync(abs).size,sha256:sha(fs.readFileSync(abs))}];});}
+const files=walk(source).sort((a,b)=>a.path.localeCompare(b.path));
+const manifest={name,created_at:new Date().toISOString(),scope:'Three Rocket source-code exports, maintained GitHub mirror, prepared but undeployed URL fixes, and investigation notes. Not a new database or storage-bucket backup.',source,files,total_files:files.length,total_bytes:files.reduce((s,f)=>s+f.bytes,0)};
+fs.writeFileSync(path.join(__dirname,'BACKUP-MANIFEST.json'),JSON.stringify(manifest,null,2)+'\n');
+fs.writeFileSync(path.join(__dirname,'RESTORE.txt'),'Open the .7z archive using 7-Zip or NanaZip. The archive uses AES-256 encryption with encrypted file names. Retrieve the separately stored password from the Synology Personal share: Backup-Recovery/NU-Dental/'+name+'.password.txt. Extract into a new folder; compare every file under rocket-exit against BACKUP-MANIFEST.json. Prepared URL fixes are not deployed. This archive contains configuration files and must remain private.\n');
+fs.mkdirSync(keyDir,{recursive:true});
+const password=fs.existsSync(keyPath)?fs.readFileSync(keyPath,'utf8').trim():crypto.randomBytes(32).toString('base64url');
+if(!fs.existsSync(keyPath))fs.writeFileSync(keyPath,password+'\n',{flag:'wx'});
+if(fs.existsSync(archive))throw new Error('Archive already exists; verify rather than overwrite');
+const seven='C:/Users/admas/AppData/Local/Microsoft/WindowsApps/7z.exe';
+const args=['a','-t7z',archive,source,path.join(__dirname,'BACKUP-MANIFEST.json'),path.join(__dirname,'RESTORE.txt'),'-mhe=on','-mx=5','-p'];
+const r=cp.spawnSync(seven,args,{encoding:'utf8',input:password+'\n'+password+'\n',windowsHide:true,timeout:120000});
+if(r.status!==0){console.log({status:r.status,stdout:(r.stdout||'').split(password).join('[REDACTED]'),stderr:(r.stderr||'').split(password).join('[REDACTED]')});throw new Error('Archive creation failed');}
+const bytes=fs.readFileSync(archive);const result={name,archive,bytes:bytes.length,sha256:sha(bytes),source_files:files.length,source_bytes:manifest.total_bytes,encryption:'7z AES-256; file names encrypted',password_file:keyPath};
+fs.writeFileSync(path.join(__dirname,'package-receipt.json'),JSON.stringify(result,null,2)+'\n');
+fs.writeFileSync(path.join(__dirname,name+'.sha256'),result.sha256+'  '+path.basename(archive)+'\n');
+console.log(JSON.stringify(result,null,2));
+

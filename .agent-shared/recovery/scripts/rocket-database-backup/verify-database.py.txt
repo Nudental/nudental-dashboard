@@ -1,0 +1,31 @@
+"""Decode the complete dump without connecting to any database, and compare every table's rows to the snapshot."""
+from pathlib import Path
+import os,json,subprocess,re,gzip,time,hashlib
+root=Path.home()/'.cache/nu-portal-db-backup-20261203';out=root/'export';tools=root/'pg-tools'
+env=dict(os.environ,LD_LIBRARY_PATH=str(tools/'usr/lib/x86_64-linux-gnu'))
+tables=json.loads((out/'table-inventory.json').read_text());supp=json.loads((out/'supplemental/manifest.json').read_text())
+expected={(x['schema'],x['table']):x['rows'] for x in tables};counts={};current=None;decoded_bytes=0
+with (out/'pg_restore-verification.log').open('w') as err:
+ p=subprocess.Popen([str(tools/'usr/lib/postgresql/17/bin/pg_restore'),'--file=-',str(out/'database.dump')],env=env,stdout=subprocess.PIPE,stderr=err)
+ for line in p.stdout:
+  decoded_bytes+=len(line)
+  if current:
+   if line.rstrip(b'\r\n')==b'\\.':current=None
+   else:counts[current]+=1
+  elif line.startswith(b'COPY '):
+   match=re.match(rb'COPY ("[^"]+"|[a-zA-Z_][a-zA-Z_0-9]*)\.("[^"]+"|[a-zA-Z_][a-zA-Z_0-9]*) \(',line)
+   if not match:raise RuntimeError('Unrecognized COPY header; inspect privately')
+   current=tuple(x.decode().strip('"') for x in match.groups());counts[current]=0
+ code=p.wait()
+assert code==0 and current is None,'Archive decode failed'
+supp_rows=0
+for item in supp:
+ with gzip.open(out/item['file'],'rb') as f:n=sum(1 for _ in f)
+ assert n==item['rows'],'Supplemental row mismatch';counts[(item['schema'],item['table'])]=n;supp_rows+=n
+mismatch=[{'schema':s,'table':t,'expected':n,'actual':counts.get((s,t))} for (s,t),n in expected.items() if n!=counts.get((s,t),0)]
+assert not mismatch,'Table counts differ: '+json.dumps(mismatch)
+storage=json.loads((out/'storage/download-manifest.json').read_text())
+for f in storage:
+ p=out/f['local_file'];assert p.stat().st_size==f['bytes'];assert hashlib.sha256(p.read_bytes()).hexdigest()==f['sha256']
+result={'verified_at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'archive_decode':'passed','decoded_sql_bytes':decoded_bytes,'snapshot_tables':len(tables),'table_row_counts_match':True,'snapshot_rows':sum(expected.values()),'copy_stream_tables':len(counts),'supplemental_tables':len(supp),'supplemental_rows':supp_rows,'storage_files_verified':len(storage),'storage_bytes':sum(f['bytes'] for f in storage),'verification_scope':'Full offline archive decode, every table row count compared against the same database snapshot, supplemental COPY validation and every downloaded storage-file hash. No database restore was executed.'}
+(out/'DATABASE-VERIFIED.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))

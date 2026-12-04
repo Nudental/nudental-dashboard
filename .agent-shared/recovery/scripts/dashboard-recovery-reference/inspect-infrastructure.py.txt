@@ -1,0 +1,81 @@
+import os,json,re,subprocess,collections,urllib.parse
+from pathlib import Path
+from datetime import datetime,timezone
+import requests
+os.umask(0o077)
+H=Path.home();B=H/'.cache/nu-portal-db-backup-20261203/export';O=H/'.cache/nu-portal-recovery-reference-20261203';O.mkdir(exist_ok=True)
+out={'checked_at':datetime.now(timezone.utc).isoformat()}
+def get(url,headers=None):
+ try:
+  r=requests.get(url,headers=headers,timeout=40);return r.status_code,r.json()
+ except Exception as e:return None,{'error_type':type(e).__name__}
+def cfget(path,token):
+ code,data=get('https://api.cloudflare.com/client/v4'+path,{'Authorization':'Bearer '+token});return {'http':code,'success':data.get('success'),'result':data.get('result')}
+token=(H/'.config/cloudflare/collab-platform-pages-deploy-2026-09.token').read_text().strip();acct='bb68903c71e87ad09ab75f89ee66c2da'
+page=cfget('/accounts/'+acct+'/pages/projects/nudashboard',token)
+p=page['result'] or {};d=p.get('canonical_deployment') or {}
+out['pages']={'http':page['http'],'account_id':acct,'name':p.get('name'),'subdomain':p.get('subdomain'),'domains':p.get('domains'),'production_branch':p.get('production_branch'),'source':p.get('source'),'build_config':p.get('build_config'),'deployment_id':d.get('id'),'deployment_url':d.get('url'),'deployment_created_on':d.get('created_on'),'deployment_stage':d.get('latest_stage'),'uses_functions':d.get('uses_functions'),'production_env_names':list(p.get('deployment_configs',{}).get('production',{}).get('env_vars') or {})}
+t=json.loads((H/'.config/cloudflare/nudashboard_tunnel.json').read_text());ct=t['api_token']
+out['tunnel_reference']={k:v for k,v in t.items() if k!='api_token'}
+zone=cfget('/zones/'+t['zone_id'],ct)
+z=zone['result'] or {};out['zone']={k:z.get(k) for k in ['id','name','status','name_servers','original_name_servers','original_registrar']};out['zone']['http']=zone['http']
+dns=cfget('/zones/'+t['zone_id']+'/dns_records?per_page=100',ct)
+out['dns']={'http':dns['http'],'records':[{k:r.get(k) for k in ['id','name','type','content','proxied','ttl']} for r in (dns['result'] or []) if r.get('type') in ['A','AAAA','CNAME','NS'] and r.get('name') in ['nudashboard.com','www.nudashboard.com','api.nudashboard.com','plan.nudashboard.com']]}
+conf=(H/'.cloudflared/config.yml').read_text()
+out['tunnel_local_config_lines']=[l.strip() for l in conf.splitlines() if re.match(r'^\s*(?:-\s*)?(?:tunnel|credentials-file|hostname|service|path)\s*:',l)]
+tid=re.search(r'^tunnel:\s*(\S+)',conf,re.M).group(1)
+remote=cfget('/accounts/'+acct+'/cfd_tunnel/'+tid,ct)
+v=remote['result'] or {};out['tunnel_live']={'http':remote['http'],**{k:v.get(k) for k in ['id','name','status','remote_config','config_src']}}
+out['services']=[]
+for scope in ['user','system']:
+ cmd=['systemctl']+(['--user'] if scope=='user' else [])
+ r=subprocess.run(cmd+['list-units','--all','--type=service','--output=json'],capture_output=True,text=True)
+ if r.returncode:continue
+ for u in json.loads(r.stdout):
+  if not re.search(r'nudashboard|otp|ascend|dentrix|cloudflared|social-growth|collab-platform',u['unit']):continue
+  s={k:u.get(k) for k in ['unit','active','sub','description']};s['scope']=scope
+  show=subprocess.run(cmd+['show',u['unit'],'--property=FragmentPath,WorkingDirectory,EnvironmentFiles,MainPID'],capture_output=True,text=True).stdout
+  s.update(dict(line.split('=',1) for line in show.splitlines() if '=' in line))
+  unit=Path(s.get('FragmentPath',''))
+  if unit.is_file():
+   text=unit.read_text();s['unit_file_sha256']=__import__('hashlib').sha256(unit.read_bytes()).hexdigest()
+   # Extract file locations and ports without exposing embedded credentials.
+   s['referenced_paths']=sorted(set(re.findall(r'/(?:home/openclaw|etc|usr|opt)/[^\s;\x22\x27]+',text)))
+   s['configured_ports']=re.findall(r'--port(?:=|\s+)(\d+)',text)
+  pid=s.get('MainPID','0')
+  try:
+   args=(Path('/proc')/pid/'cmdline').read_bytes().decode().split('\0')
+   s['process_file_args']=[a for a in args if a.startswith('/') and '?' not in a and len(a)<240]
+  except (FileNotFoundError,PermissionError):pass
+  out['services'].append(s)
+ss=subprocess.run(['ss','-ltnp'],capture_output=True,text=True).stdout
+out['relevant_listeners']=[line for line in ss.splitlines() if re.search(r':(?:8000|8001|8002|5111|5225)\b',line)]
+code,meta=get('http://169.254.169.254/metadata/v1.json')
+out['droplet']={'http':code,**{k:meta.get(k) for k in ['droplet_id','hostname','region']}}
+out['os_release']={k:v.strip('"') for k,v in (line.split('=',1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line) if k in ['NAME','VERSION','VERSION_ID','PRETTY_NAME']}
+c=json.loads((H/'.config/supabase/nudental.json').read_text());h={'Authorization':'Bearer '+c['access_token']}
+code,proj=get('https://api.supabase.com/v1/projects/'+c['project_id'],h)
+out['supabase']={'http':code,**{k:proj.get(k) for k in ['id','name','region','status','database']}}
+code,funcs=get('https://api.supabase.com/v1/projects/'+c['project_id']+'/functions',h)
+out['edge_functions']=[{k:f.get(k) for k in ['name','slug','version','status','verify_jwt']} for f in funcs] if isinstance(funcs,list) else []
+tables=json.loads((B/'table-inventory.json').read_text());out['snapshot_schema_table_counts']=dict(collections.Counter(x['schema'] for x in tables))
+out['snapshot_table_inventory']=[{k:x.get(k) for k in ['schema','table','rows','rls']} for x in tables]
+buckets=json.loads((B/'storage/buckets.json').read_text());out['storage_buckets']=[{k:b.get(k) for k in ['id','name','public','file_size_limit','allowed_mime_types']} for b in buckets]
+out['edge_secret_recovery']=json.loads((B/'configuration/edge-secret-recovery-status.json').read_text())
+jobs=json.loads((B/'configuration/cron-jobs.json').read_text());out['database_cron_jobs']=[{k:j.get(k) for k in ['jobid','jobname','schedule','active']} for j in jobs]
+out['backend_databases']=[{k:d.get(k) for k in ['source','file','bytes','integrity_check','table_counts']} for d in json.loads((B/'BACKEND-VERIFIED.json').read_text())['sqlite']]
+out['credential_locations']=[]
+for rel in ['.config/ascend/production.json','.config/gusto/nudental.json','.config/gusto/credentials.toml','.config/gusto/xlsx-login.json','.config/gusto/token.json','.config/plaid/nudental.json','.config/plaid/access_tokens.json','.config/plaid/sync_cursors.json','.config/amazon_business/nudental.json','.config/amazon_business/tokens.json','.config/supabase/nudental.json','.config/cloudflare/nudashboard_tunnel.json','.config/cloudflare/collab-platform-pages-deploy-2026-09.token','.s3cfg']:
+ path=H/rel;s={'path':str(path),'exists':path.is_file(),'included_in_database_kit':(B/'backend/home-openclaw'/rel).is_file()}
+ if path.suffix=='.json' and path.is_file():
+  obj=json.loads(path.read_text());s['top_level_field_names']=list(obj) if isinstance(obj,dict) else ['array']
+  s['api_hosts']=sorted(set(urllib.parse.urlparse(v).hostname for k,v in obj.items() if isinstance(v,str) and v.startswith('https://'))) if isinstance(obj,dict) else []
+ out['credential_locations'].append(s)
+auth=json.loads((B/'configuration/auth.json').read_text())
+out['auth_config_safe']={k:v for k,v in auth.items() if k in ['site_url','uri_allow_list','disable_signup','external_email_enabled','external_phone_enabled','mailer_autoconfirm','sms_provider','jwt_exp','smtp_host','smtp_port','smtp_sender_name','smtp_admin_email']}
+out['health']={}
+for url in ['https://nudashboard.com','https://api.nudashboard.com/health']:
+ try:r=requests.get(url,timeout=30);out['health'][url]={'status':r.status_code,'content_type':r.headers.get('content-type')}
+ except Exception as e:out['health'][url]={'error_type':type(e).__name__}
+(O/'infrastructure-evidence.json').write_text(json.dumps(out,indent=2))
+print(json.dumps({k:out[k] for k in ['pages','zone','dns','tunnel_live','droplet','os_release','services','relevant_listeners','health']},indent=2))

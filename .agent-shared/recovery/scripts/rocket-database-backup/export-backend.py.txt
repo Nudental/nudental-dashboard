@@ -1,0 +1,100 @@
+import os, json, sqlite3, shutil, hashlib, re, subprocess, time
+from pathlib import Path
+from datetime import datetime, timezone
+import requests
+
+os.umask(0o077)
+H=Path.home(); R=H/'.cache/nu-portal-db-backup-20261203'; E=R/'export'; B=E/'backend'
+SRC=H/'.openclaw/workspace/ascend_api'
+B.mkdir(parents=True,exist_ok=True)
+def now():return datetime.now(timezone.utc).isoformat()
+def sha(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  for block in iter(lambda:f.read(8*1024*1024),b''):h.update(block)
+ return h.hexdigest()
+def save(p,obj):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(obj,indent=2))
+receipt={'started_at':now(),'sqlite':[],'files':[],'missing_optional':[]}
+def copy(p):
+ if not p.is_file():receipt['missing_optional'].append(str(p.relative_to(H)));return
+ dst=B/'home-openclaw'/p.relative_to(H);dst.parent.mkdir(parents=True,exist_ok=True)
+ shutil.copyfile(p,dst);dst.chmod(0o600)
+ receipt['files'].append({'source':str(p),'file':str(dst.relative_to(E)),'sha256':sha(dst),'bytes':dst.stat().st_size})
+def dbcopy(p):
+ dst=B/'home-openclaw'/p.relative_to(H);dst.parent.mkdir(parents=True,exist_ok=True)
+ start=now();src=sqlite3.connect(p.as_uri()+'?mode=ro',uri=True,timeout=30);out=sqlite3.connect(dst)
+ src.backup(out,pages=256,sleep=0.02);src.close()
+ check=out.execute('PRAGMA integrity_check').fetchall()
+ if check != [('ok',)]:raise RuntimeError('SQLite integrity check failed')
+ tables=out.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()
+ counts={name:out.execute('SELECT count(*) FROM "'+name.replace('"','""')+'"').fetchone()[0] for (name,) in tables}
+ out.close();dst.chmod(0o600)
+ receipt['sqlite'].append({'source':str(p),'file':str(dst.relative_to(E)),'started_at':start,'finished_at':now(),'bytes':dst.stat().st_size,'sha256':sha(dst),'integrity_check':'ok','table_counts':counts})
+ print(json.dumps({'sqlite_completed':len(receipt['sqlite']),'tables':len(tables),'rows':sum(counts.values()),'bytes':dst.stat().st_size}),flush=True)
+
+for base,dirs,files in os.walk(SRC):
+ dirs[:]=[d for d in dirs if d not in ['.git','.venv','venv','node_modules','__pycache__','logs']]
+ for n in files:
+  p=Path(base)/n
+  if n.endswith(('-wal','-shm','.log','.lock')) or p.is_symlink():continue
+  if p.suffix in ['.db','.sqlite','.sqlite3']:
+   if p.stat().st_size:dbcopy(p)
+  else:copy(p)
+for p in (H/'.local/share/nudashboard').rglob('*'):
+ if not p.is_file() or p.name.endswith(('-wal','-shm','.lock')):continue
+ if p.suffix in ['.db','.sqlite','.sqlite3'] and p.stat().st_size:dbcopy(p)
+ else:copy(p)
+for p in (H/'.config/nudashboard').rglob('*'):
+ if p.is_file() and not p.name.endswith('.lock'):copy(p)
+for rel in ['ascend/production.json','ascend/user_cache.json','amazon_business/nudental.json','amazon_business/tokens.json','plaid/nudental.json','plaid/access_tokens.json','plaid/amex_cardholders.json','plaid/sync_cursors.json','gusto/nudental.json','gusto/token.json','gusto/xlsx-login.json','gusto/credentials.toml','gusto/config.toml','cloudflare/nudashboard_tunnel.json']:
+ copy(H/'.config'/rel)
+for name in ['nudashboard-middleware.service','nudashboard-middleware-candidate.service','cloudflared-nudashboard.service']:
+ copy(H/'.config/systemd/user'/name)
+for p in SRC.rglob('*'):
+ if p.is_symlink() and not any(x in p.parts for x in ['.venv','venv','__pycache__']):
+  receipt.setdefault('symlinks',[]).append({'path':str(p),'target':os.readlink(p)})
+
+# Save only this project's credentials; explicitly omit the account management token.
+cfg=json.loads((H/'.config/supabase/nudental.json').read_text())
+save(B/'home-openclaw/.config/supabase/nudental.json',{k:v for k,v in cfg.items() if k!='access_token'})
+headers={'Authorization':'Bearer '+cfg['access_token']}
+res=requests.get('https://api.supabase.com/v1/projects/'+cfg['project_id']+'/api-keys',headers=headers,timeout=60)
+if res.status_code==200:save(E/'configuration/project-api-keys.json',res.json())
+else:receipt['api_key_export_status']=res.status_code
+for p in [SRC/'.venv/bin/python',SRC/'middleware/.venv/bin/python']:
+ if p.exists():
+  version=subprocess.run([str(p),'--version'],capture_output=True,text=True,timeout=20)
+  freeze=subprocess.run([str(p),'-m','pip','freeze'],capture_output=True,text=True,timeout=60)
+  save(B/('runtime-'+p.parent.parent.relative_to(SRC).as_posix().replace('/','-')+'.json'),{'source_python':str(p),'version':version.stdout.strip(),'pip_freeze':freeze.stdout.splitlines(),'pip_exit':freeze.returncode})
+
+# Compare candidate values already stored in project config/source with deployed secret digests.
+# Never expose candidate values in receipts or stdout.
+secrets=json.loads((E/'configuration/edge-secret-inventory.json').read_text()); candidates={}
+def candidate(value,source):
+ if isinstance(value,str) and value:
+  candidates.setdefault(hashlib.sha256(value.encode()).hexdigest(),(value,source))
+  for v in re.findall(r'[\x22\x27]([^\x22\x27\r\n]{1,5000})[\x22\x27]',value):
+   candidates.setdefault(hashlib.sha256(v.encode()).hexdigest(),(v,source))
+ elif isinstance(value,dict):
+  for v in value.values():candidate(v,source)
+ elif isinstance(value,list):
+  for v in value:candidate(v,source)
+for p in E.rglob('*'):
+ if p.is_file() and p.suffix in ['.json','.py','.sql','.env','.toml'] and p.stat().st_size<10_000_000 and p.name!='edge-secret-inventory.json':
+  value=p.read_text(errors='replace')
+  candidate(value,str(p.relative_to(E)))
+  if p.suffix=='.json':
+   try:candidate(json.loads(value),str(p.relative_to(E)))
+   except ValueError:pass
+  for v in re.findall(r'(?:=|:)[ \t]*([^\r\n;]{1,5000})',value):candidate(v.strip().strip('\x22\x27'),str(p.relative_to(E)))
+for v in ['true','false','1','0',cfg['project_url'],'https://'+cfg['project_id']+'.supabase.co']:candidate(v,'project/default candidate')
+recovered={};status=[]
+for s in secrets:
+ hit=candidates.get(s['value'])
+ status.append({'name':s['name'],'value_recovered':bool(hit),'source':hit[1] if hit else None})
+ if hit:recovered[s['name']]=hit[0]
+save(E/'configuration/edge-secret-values-recovered.json',recovered)
+save(E/'configuration/edge-secret-recovery-status.json',status)
+receipt['edge_secret_values_recovered']=len(recovered);receipt['edge_secret_values_unavailable']=[s['name'] for s in status if not s['value_recovered']]
+receipt['finished_at']=now();save(E/'BACKEND-VERIFIED.json',receipt)
+print(json.dumps({'backend_files':len(receipt['files']),'sqlite_databases':len(receipt['sqlite']),'sqlite_bytes':sum(x['bytes'] for x in receipt['sqlite']),'edge_secret_values_recovered':len(recovered),'edge_secret_values_unavailable':receipt['edge_secret_values_unavailable'],'missing_optional':receipt['missing_optional']}),flush=True)

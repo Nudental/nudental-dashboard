@@ -1,0 +1,199 @@
+{
+  "verification": "VERIFIED",
+  "reference_inspection_at": "2026-12-03T22:31:17.777446+00:00",
+  "handoff_core_check_utc": "2026-12-04T00:18:15.832614Z",
+  "handoff_core_check_eastern": "2026-12-03T19:18:15-05:00",
+  "repository_base": "77a7d8a72d4c1cf813a62e0581f23d5eb821fc7e",
+  "deployment": "20fbd14a-dd37-4ffe-b620-927aa010d40d",
+  "rollback": "fb113de7-808d-40e1-8fdd-7437a7a6522b",
+  "checks": {
+    "website_http": 200,
+    "api_health_http": 200,
+    "supabase": "ACTIVE_HEALTHY",
+    "core_services": [
+      "active",
+      "active",
+      "active"
+    ]
+  },
+  "edge_functions": [
+    {
+      "name": "profile-birthday-notifications",
+      "version": 29,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "send-insurance-verification-email",
+      "version": 36,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "send-payroll-report",
+      "version": 24,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "insurance-upload-to-dentrix",
+      "version": 19,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "send-email",
+      "version": 63,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "supply-status-emails",
+      "version": 40,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "clinical-inventory-visit",
+      "version": 1,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "eod-summary-digest",
+      "version": 49,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "low-stock-alert",
+      "version": 41,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "send-task-email",
+      "version": 50,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "order-request-notifications",
+      "version": 44,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "rcm-weekly-digest",
+      "version": 42,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "send-supply-sms",
+      "version": 37,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "verify-phone-otp",
+      "version": 39,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "eod-rejection-notification",
+      "version": 27,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "eod-deadline-reminder",
+      "version": 27,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "huddle-approval-notification",
+      "version": 25,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "insurance-verify-notification",
+      "version": 34,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "approval-notification",
+      "version": 37,
+      "status": "ACTIVE",
+      "verify_jwt": true
+    },
+    {
+      "name": "huddle-deadline-reminder",
+      "version": 19,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "error-log-notification",
+      "version": 25,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "pace-alert",
+      "version": 54,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "payroll-email-scheduler",
+      "version": 21,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "monthly-executive-digest",
+      "version": 40,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "weekly-performance-snapshot",
+      "version": 53,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    },
+    {
+      "name": "send-phone-otp",
+      "version": 39,
+      "status": "ACTIVE",
+      "verify_jwt": false
+    }
+  ],
+  "database_backup": {
+    "captured_at": "2026-12-03T11:54:25-05:00",
+    "tables": 353,
+    "rows": 1171575,
+    "storage_objects": 126,
+    "sqlite_databases": 3,
+    "full_target_restore_performed": false
+  },
+  "current_catalog": {
+    "captured_at": "2026-12-04T00:13:06.5398Z",
+    "tables": 354,
+    "views": 26,
+    "columns": 5818,
+    "new_relation_since_backup": "realtime.messages_2026_12_07"
+  },
+  "assumptions": [
+    "Claude Code and Antigravity access/acknowledgement unverified",
+    "GA4/GBP direct wiring in sprint_telemetry.py unverified",
+    "Adjacent D1 schema request returned 403",
+    "Full recovery drill and adjacent KV/D1/TNT cache backup coverage unverified",
+    "Credential rotation/history cleanup not performed"
+  ]
+}

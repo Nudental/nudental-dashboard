@@ -1,0 +1,41 @@
+"""Download every snapshot-listed private Storage object and available recovery configuration."""
+from pathlib import Path
+from urllib.parse import quote
+from concurrent.futures import ThreadPoolExecutor,as_completed
+import os,json,requests,hashlib,time
+os.umask(0o077)
+root=Path.home()/'.cache/nu-portal-db-backup-20261203';out=root/'export'
+cfg=json.loads((Path.home()/'.config/supabase/nudental.json').read_text());ref=cfg['project_id'];assert ref=='siwtadgdqtvxoztnxzhx'
+inventory=json.loads((out/'storage/object-inventory.json').read_text());objects_dir=out/'storage/objects';objects_dir.mkdir(parents=True,exist_ok=True)
+api='https://api.supabase.com/v1/projects/'+ref;headers={'Authorization':'Bearer '+cfg['access_token']}
+storage_headers={'Authorization':'Bearer '+cfg['secret_key'],'apikey':cfg['secret_key']}
+def fetch_object(obj):
+ bucket,name=obj['bucket_id'],obj['name'];rel='storage/objects/'+hashlib.sha256((bucket+'\0'+name).encode()).hexdigest()+'.bin';target=out/rel
+ url=cfg['project_url'].rstrip('/')+'/storage/v1/object/authenticated/'+quote(bucket,safe='')+'/'+quote(name,safe='/')
+ r=requests.get(url,headers=storage_headers,stream=True,timeout=90);r.raise_for_status();sha=hashlib.sha256();md5=hashlib.md5();count=0
+ with target.open('wb') as f:
+  for b in r.iter_content(1048576):
+   if b:f.write(b);sha.update(b);md5.update(b);count+=len(b)
+ expected=int((obj.get('metadata') or {}).get('size',count));assert count==expected,'Object size changed during backup'
+ etag=str((obj.get('metadata') or {}).get('eTag','')).strip('"')
+ if len(etag)==32 and all(x in '0123456789abcdefABCDEF' for x in etag):assert md5.hexdigest()==etag.lower(),'Object content changed since metadata snapshot'
+ return {'id':obj['id'],'bucket':bucket,'name':name,'local_file':rel,'bytes':count,'sha256':sha.hexdigest(),'snapshot_size_match':True,'snapshot_etag':etag,'download_etag':r.headers.get('ETag'),'content_type':r.headers.get('Content-Type')}
+results=[]
+with ThreadPoolExecutor(max_workers=4) as pool:
+ futures=[pool.submit(fetch_object,o) for o in inventory]
+ for f in as_completed(futures):
+  results.append(f.result())
+  if len(results)%25==0:print(json.dumps({'stage':'storage downloaded','objects':len(results),'total':len(inventory)}),flush=True)
+(out/'storage/download-manifest.json').write_text(json.dumps(sorted(results,key=lambda x:(x['bucket'],x['name'])),indent=2)+'\n')
+configs=[('project.json',''),('native-backups.json','/database/backups'),('auth.json','/config/auth'),('database.json','/config/database'),('postgrest.json','/config/postgrest'),('pooler.json','/config/database/pooler'),('ssl-enforcement.json','/ssl-enforcement'),('encryption-root-key.json','/pgsodium'),('edge-functions.json','/functions'),('edge-secret-inventory.json','/secrets')]
+config_receipts=[]
+for filename,suffix in configs:
+ r=requests.get(api+suffix,headers=headers,timeout=45)
+ if r.ok:
+  value=r.json();p=out/'configuration'/filename;p.write_text(json.dumps(value,indent=2)+'\n')
+  config_receipts.append({'name':filename,'status':r.status_code,'saved':True})
+ else:config_receipts.append({'name':filename,'status':r.status_code,'saved':False})
+# The project service key is scoped to this project. Do not copy the organization/account management PAT.
+(out/'configuration/project-api-credential.json').write_text(json.dumps({'project_id':ref,'project_url':cfg['project_url'],'secret_key':cfg['secret_key']},indent=2)+'\n')
+receipt={'completed_at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'objects':len(results),'bytes':sum(x['bytes'] for x in results),'all_snapshot_objects_downloaded':len(results)==len(inventory),'all_sizes_verified':True,'configuration':config_receipts,'note':'Edge secret API is an inventory; it does not disclose plaintext secret values. Database custom-role passwords are not exportable by the read-only backup role.'}
+(out/'storage-config-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n');print(json.dumps(receipt))

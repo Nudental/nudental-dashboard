@@ -1,0 +1,9 @@
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),cp=require('child_process');
+const r=__dirname,nas='B:/NU-Dental/Backups/Recovery-Reference/2026-12-03',manifest=JSON.parse(fs.readFileSync(path.join(r,'reference-manifest.json'))),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+fs.mkdirSync(nas,{recursive:true});
+for(const x of manifest.files){if(/[\\/]/.test(x.name)||x.name.endsWith('.tar.gz'))throw Error('Unexpected public reference filename');let source=path.join(r,x.name),dest=path.join(nas,x.name);if(sha(fs.readFileSync(source))!==x.sha256)throw Error('Source drift');if(fs.existsSync(dest)&&sha(fs.readFileSync(dest))!==x.sha256)throw Error('Different NAS reference already exists');if(!fs.existsSync(dest))fs.copyFileSync(source,dest,fs.constants.COPYFILE_EXCL);if(sha(fs.readFileSync(dest))!==x.sha256)throw Error('NAS readback mismatch');}
+fs.copyFileSync(path.join(r,'reference-manifest.json'),path.join(nas,'reference-manifest.json'));
+const receipt={verified_at:new Date().toISOString(),nas_folder:'\\\\HomeNAS.local\\Business\\NU-Dental\\Backups\\Recovery-Reference\\2026-12-03',files:manifest.files.length,all_files_full_readback_hash_match:true};
+fs.writeFileSync(path.join(r,'REFERENCE-NAS-VERIFIED.json'),JSON.stringify(receipt,null,2));fs.copyFileSync(path.join(r,'REFERENCE-NAS-VERIFIED.json'),path.join(nas,'REFERENCE-NAS-VERIFIED.json'));
+const names=[...manifest.files.map(x=>x.name),'reference-manifest.json','REFERENCE-NAS-VERIFIED.json'];
+const result=cp.spawnSync('tar',['-czf','reference-delivery.tar.gz',...names],{cwd:r,encoding:'utf8',windowsHide:true});if(result.status!==0)throw Error('Reference delivery packaging failed');console.log(JSON.stringify(receipt));

@@ -4,7 +4,11 @@
  */
 
 const API_BASE = 'https://api.nudashboard.com/v2';
-const API_KEY = 'nudashboard_prod_key';
+const API_KEY = import.meta.env.VITE_ASCEND_API_KEY || '';
+
+function requireApiKey() {
+  if (!API_KEY) throw new Error('VITE_ASCEND_API_KEY must be supplied privately');
+}
 
 const defaultHeaders = {
   'X-API-Key': API_KEY,
@@ -12,6 +16,7 @@ const defaultHeaders = {
 };
 
 async function apiFetch(path, params = {}) {
+  requireApiKey();
   const url = new URL(`${API_BASE}${path}`);
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined && v !== null) url.searchParams.set(k, v);
@@ -26,6 +31,7 @@ async function apiFetch(path, params = {}) {
 
 // Health check — used for the Live indicator
 export async function checkHealth() {
+  requireApiKey();
   const res = await fetch('https://api.nudashboard.com/health', {
     headers: defaultHeaders,
   });

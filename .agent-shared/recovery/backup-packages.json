@@ -1,0 +1,41 @@
+{
+  "verification": "VERIFIED",
+  "source": "December 3 delivery receipts and package inventory; hash records refer to encrypted private archives.",
+  "packages": [
+    {
+      "archive": "NU-Portal-Rocket-backup-2026-12-03.7z",
+      "bytes": 16869508,
+      "sha256": "78bb2f9351ea471e3ad91e7e5b2894856e8ab5c0bb20a2e112674758e8a6c20d",
+      "nas_path": "\\\\HomeNAS.local\\Business\\NU-Dental\\Backups\\Rocket\\2026-12-03\\NU-Portal-Rocket-backup-2026-12-03.7z",
+      "spaces_uri": "s3://yabezy-photos/backups/nu-dental/rocket/2026-12-03/NU-Portal-Rocket-backup-2026-12-03.7z"
+    },
+    {
+      "archive": "NU-Portal-link-fix-review-2026-12-03.7z",
+      "bytes": 2107249,
+      "sha256": "aaaf6e5fa3958f964bb7a3e369a7498c1a229dcb1d92503f3e56d792848becee",
+      "nas_path": "\\\\HomeNAS.local\\Business\\NU-Dental\\Backups\\Rocket\\2026-12-03\\NU-Portal-link-fix-review-2026-12-03.7z",
+      "spaces_uri": "s3://yabezy-photos/backups/nu-dental/rocket/2026-12-03/NU-Portal-link-fix-review-2026-12-03.7z"
+    },
+    {
+      "archive": "NU-Portal-deployed-link-fix-2026-12-03.7z",
+      "bytes": 4905857,
+      "sha256": "6a3857c45f48f5844a0d2fc218305723a26cd9c52cdffbeb8f59e1bdaca17e5b",
+      "nas_path": "\\\\HomeNAS.local\\Business\\NU-Dental\\Backups\\Rocket\\2026-12-03\\NU-Portal-deployed-link-fix-2026-12-03.7z",
+      "spaces_uri": "s3://yabezy-photos/backups/nu-dental/rocket/2026-12-03/NU-Portal-deployed-link-fix-2026-12-03.7z"
+    },
+    {
+      "archive": "NU-Portal-database-recovery-2026-12-03.7z",
+      "bytes": 1467770514,
+      "sha256": "53197c9ee06cbf297da5f95cce36aed40d0884b086f37307e2f3d20a526affa9",
+      "nas_path": "\\\\HomeNAS.local\\Business\\NU-Dental\\Backups\\Database\\2026-12-03\\NU-Portal-database-recovery-2026-12-03.7z",
+      "spaces_uri": "s3://yabezy-photos/backups/nu-dental/database/2026-12-03/NU-Portal-database-recovery-2026-12-03.7z"
+    },
+    {
+      "archive": "NU-Dashboard-infrastructure-supplement-2026-12-03.7z",
+      "bytes": 17472,
+      "sha256": "4e02e78587685514f5d32af2454b2a7af7c4c3b6c0e6990750c5ab8ac3264daf",
+      "nas_path": "\\\\HomeNAS.local\\Business\\NU-Dental\\Backups\\Recovery-Reference\\2026-12-03\\NU-Dashboard-infrastructure-supplement-2026-12-03.7z",
+      "spaces_uri": "s3://yabezy-photos/backups/nu-dental/recovery-reference/2026-12-03/NU-Dashboard-infrastructure-supplement-2026-12-03.7z"
+    }
+  ]
+}

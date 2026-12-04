@@ -1,0 +1,13 @@
+# Preserve exact archived-script bytes for provenance across Windows/Linux clones.
+.agent-shared/recovery/scripts/** -text whitespace=-blank-at-eof
+.agent-shared/recovery/scripts/README.md text eol=lf
+.agent-shared/*.md text eol=lf
+.agent-shared/schema/*.json text eol=lf
+.agent-shared/schema/postgres-catalog.json linguist-generated=true
+.agent-shared/recovery/*.json text eol=lf
+AGENTS.md text eol=lf
+CLAUDE.md text eol=lf
+GEMINI.md text eol=lf
+tools/audit-agent-shared.cjs text eol=lf
+tools/verify-recovery-manifest.cjs text eol=lf
+tools/test-legacy-api-config.cjs text eol=lf

@@ -1,0 +1,22 @@
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),cp=require('child_process');
+const source=path.resolve(__dirname,'../rocket-link-validation');
+const name='NU-Portal-link-fix-review-2026-12-03',archive=path.join(__dirname,name+'.7z');
+const key='P:/Backup-Recovery/NU-Dental/NU-Portal-Rocket-backup-2026-12-03.password.txt';
+const password=fs.readFileSync(key,'utf8').trim();
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+function walk(dir,prefix=''){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{const rel=prefix?prefix+'/'+e.name:e.name;if(e.isSymbolicLink())throw Error('Unexpected symlink');return e.isDirectory()?walk(path.join(dir,e.name),rel):[{path:rel,sha256:sha(fs.readFileSync(path.join(dir,e.name)))}];});}
+const manifest={created_at:new Date().toISOString(),scope:'Exact live frontend baseline, undeployed isolated link-fix package, original edge functions, candidate source and offline validation evidence. No database dump.',files:walk(source)};
+const manifestPath=path.join(__dirname,'VALIDATION-BACKUP-MANIFEST.json');fs.writeFileSync(manifestPath,JSON.stringify(manifest,null,2)+'\n');
+if(fs.existsSync(archive))throw Error('Archive exists; do not overwrite');
+const seven='C:/Users/admas/AppData/Local/Microsoft/WindowsApps/7z.exe';
+const result=cp.spawnSync(seven,['a','-t7z',archive,source,manifestPath,'-mhe=on','-mx=5','-p'],{input:password+'\n'+password+'\n',encoding:'utf8',windowsHide:true,timeout:120000});
+if(result.status!==0)throw Error('Encryption failed (output withheld)');
+const check=cp.spawnSync(seven,['t',archive,'-p'+password],{encoding:'utf8',windowsHide:true,timeout:120000});
+if(check.status!==0)throw Error('Archive validation failed');
+const nas='B:/NU-Dental/Backups/Rocket/2026-12-03/'+name+'.7z';
+fs.copyFileSync(archive,nas,fs.constants.COPYFILE_EXCL);
+const digest=sha(fs.readFileSync(archive));if(sha(fs.readFileSync(nas))!==digest)throw Error('Synology copy mismatch');
+const receipt={created_at:new Date().toISOString(),archive,nas,sha256:digest,bytes:fs.statSync(archive).size,source_files:manifest.files.length,encrypted_archive_integrity:'passed',synology_copy_hash_matches:true,password_file:key,status:'Local and Synology copies verified; Spaces transfer pending'};
+fs.writeFileSync(path.join(__dirname,name+'.sha256'),digest+'  '+name+'.7z\n');
+fs.copyFileSync(path.join(__dirname,name+'.sha256'),nas.replace(/\.7z$/,'.sha256'),fs.constants.COPYFILE_EXCL);
+fs.writeFileSync(path.join(__dirname,'validation-backup-receipt.json'),JSON.stringify(receipt,null,2)+'\n');console.log(JSON.stringify(receipt));

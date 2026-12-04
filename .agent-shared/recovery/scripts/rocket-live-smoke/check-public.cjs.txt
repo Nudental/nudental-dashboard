@@ -1,0 +1,16 @@
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict');
+const validation=path.resolve(__dirname,'../rocket-link-validation');
+const baseline=JSON.parse(fs.readFileSync(path.join(validation,'release-verification.json'),'utf8'));
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+async function main(){
+ const checks=[];
+ for(let i=0;i<baseline.baseline_files.length;i+=5){await Promise.all(baseline.baseline_files.slice(i,i+5).map(async f=>{
+  const res=await fetch('https://nudashboard.com/'+f.file,{signal:AbortSignal.timeout(30000)});
+  const bytes=Buffer.from(await res.arrayBuffer());
+  const item={file:f.file,status:res.status,bytes:bytes.length,sha256:sha(bytes),matches_baseline:sha(bytes)===f.sha256};checks.push(item);
+  assert.equal(res.status,200,f.file);assert.ok(item.matches_baseline,'Production file changed: '+f.file);
+ }));}
+ const report={checked_at:new Date().toISOString(),production_deployment:baseline.production_deployment,production_commit:baseline.production_commit,release_state:'Original production release; prepared fix is NOT deployed',public_files:checks,checks_passed:checks.length,read_only:true};
+ fs.writeFileSync(path.join(__dirname,'public-checks.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({...report,public_files:undefined}));
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1;});
