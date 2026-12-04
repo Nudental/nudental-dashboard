@@ -29,6 +29,8 @@ Codex, Claude Code and Antigravity do not gain PHI access or vendor-contract cov
 
 Allowed by this handoff: local Git inspection; hash comparison of an explicitly supplied private archive; static source checks; schema/catalog-only SQL; service/timer status; existing provider/Worker configuration metadata; homepage/API health requests; and already-authorized status-only telemetry reads. Save only sanitized summaries.
 
+An agent's tool or shell may run in a sandbox with restricted egress. A network failure from that sandbox is not evidence of a service outage; confirm through an authorized route (owner-approved browser, connector, or host session) before reporting one. Owner-authorized Cloudflare and Supabase connectors may be used for metadata and schema-name reads only, never row values or secret values.
+
 Not authorized merely by this handoff: running collectors, applying migrations, restarting services, deploying, restoring over production, authenticating as a patient, reading patient rows, exporting claims/charts, sending email/SMS/OTP, submitting payroll or banking actions, purchasing supplies, clinical writes, ad changes, or enabling schedules. Do not follow a read-only check with a write because the read succeeded.
 
 Use existing isolated fixtures for behavior tests. A test must stub network/process/provider side effects or target an explicitly approved isolated environment. Function `OPTIONS` success, an HTTP 200 homepage, or an archive checksum is not proof of end-to-end authorization or restoration.
