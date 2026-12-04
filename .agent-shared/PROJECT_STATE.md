@@ -124,6 +124,8 @@ Source: owner's `nu-holding-marketing` AGENTS.md/CLAUDE.md/GEMINI.md and local N
 
 ## Known issues and recent changes
 
+- **VERIFIED — prepared reader compatibility (December 4, 01:47 Eastern):** [Candidate and test instructions](../phase6-hardening/READER-COMPATIBILITY.md) preserve the five readers' existing 28 GET grants without requiring the redundant application key after verified job authorization. 338 isolated tests passed, including 224 route/key combinations and actual caller helpers. No rotation, deployment, restart or new grant. **ASSUMED:** Independent agent/session checks, remaining browser/export/external consumers and rollout/rollback gates remain unresolved; the owner explicitly prohibits deployment and rotation.
+
 - **VERIFIED — December 4 key-rotation hold:** The owner requires service continuity, including Claude Code, Antigravity and provider connections. A direct replacement is incompatible with existing callers; no production credential or deployment changed. Expanded baseline: 164 operations cataloged, 224 live denial checks passed, 327 isolated current-policy tests passed, eight scoped identities passed representative reads, and an existing signed-in KPI session refreshed successfully. See [readiness assessment](LEGACY_KEY_READINESS.md) for methods and limits. **ASSUMED:** Complete caller closure, a tested compatibility transition, post-change session/agent/job access, artifact parity and rollback remain required. Current-system results do not establish rotation readiness.
 
 | Status | Item | Next action / boundary |

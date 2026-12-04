@@ -2,6 +2,8 @@
 
 ## Legacy-key audit and restore boundary — December 4, 2026
 
+- **VERIFIED — prepared source only:** The [reader compatibility candidate](../phase6-hardening/READER-COMPATIBILITY.md) and isolated test receipt are new private working artifacts, not a deployed release or a Synology/Spaces backup refresh. Its two private entry files retain production literals and must remain outside Git. Recoverable original inputs and candidate hashes are indexed in private test evidence; validate a release-specific rollback before any later authorized installation.
+
 - **VERIFIED:** The [legacy-key readiness assessment](LEGACY_KEY_READINESS.md) records the expanded current-system audit and indexes its private evidence. Rotation remains held; no provider, agent, job, SSH or Supabase credential was changed and no new recovery package was produced.
 - **VERIFIED:** Existing dated backups remain valid only for their recorded scope and revision. The audit's copied source/configuration metadata and function bundles are private working evidence, not a verified replacement for those backups.
 - **ASSUMED:** Before a future rotation, capture the exact compatible source/configuration and validate rollback. After a validated rotation, refresh encrypted configuration backups on Synology and Spaces and verify both readbacks. Record retired-key restore restrictions so an old archive cannot silently reactivate the exposed credential. Do not overwrite historical archives or publish credential values.
