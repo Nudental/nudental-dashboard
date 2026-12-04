@@ -124,7 +124,7 @@ Source: owner's `nu-holding-marketing` AGENTS.md/CLAUDE.md/GEMINI.md and local N
 
 ## Known issues and recent changes
 
-- **VERIFIED — December 4 key-rotation hold:** The owner requires service continuity. A read-only assessment found direct replacement incompatible with existing callers; no production credential or deployment was changed. See [security follow-up](SECURITY_AND_COMPLIANCE.md#legacy-application-key-follow-up--december-4-2026). **ASSUMED:** A safe staged transition still requires complete caller and authenticated-workflow verification. Health checks alone do not establish readiness.
+- **VERIFIED — December 4 key-rotation hold:** The owner requires service continuity, including Claude Code, Antigravity and provider connections. A direct replacement is incompatible with existing callers; no production credential or deployment changed. Expanded baseline: 164 operations cataloged, 224 live denial checks passed, 327 isolated current-policy tests passed, eight scoped identities passed representative reads, and an existing signed-in KPI session refreshed successfully. See [readiness assessment](LEGACY_KEY_READINESS.md) for methods and limits. **ASSUMED:** Complete caller closure, a tested compatibility transition, post-change session/agent/job access, artifact parity and rollback remain required. Current-system results do not establish rotation readiness.
 
 | Status | Item | Next action / boundary |
 |---|---|---|

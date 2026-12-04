@@ -1,0 +1,36 @@
+# Legacy application-key readiness — December 4, 2026
+
+- **VERIFIED — decision:** **HOLD ROTATION.** The owner requires the dashboard, existing sessions, connected services, Claude Code and Antigravity access to continue working. A direct replacement fails the isolated existing-caller guard test. No replacement credential was generated or installed, and no production deployment, restart, permission change or credential revocation occurred.
+- **VERIFIED — ownership:** Codex; branch `codex/rotate-legacy-api-key-20261204`; [draft PR #6](https://github.com/Nudental/nudental-dashboard/pull/6); fetched main `22fdcb7ac3d6942e9869dc50638fb7ba7bfdcb35`. This is a documentation change. Latest observations: December 4, approximately 00:32–01:12 Eastern.
+- **VERIFIED — scope:** The historical Dashboard application key is distinct from provider API/OAuth credentials, Supabase signing/service credentials, scoped job identities, the MCP bearer credential, SSH access and agent connector authorization. Preserve these separate credentials and permissions.
+
+## Observed baseline
+
+| Status | Check | Result and limit |
+|---|---|---|
+| VERIFIED | API surface | 164 operations cataloged from live source and OpenAPI; current policy matching identified 133 behind inspected identity middleware or payroll dependencies. Remaining routes were separately classified, including health/discovery, callbacks and independently authenticated routes. This does not imply one universal guard. |
+| VERIFIED | Live denial checks | 224 checks across 112 protected GET routes rejected unauthenticated and legacy-key-only requests. Response bodies were not recorded; mutating handlers were not exercised live. |
+| VERIFIED | Current policy/framework tests | 327 isolated tests passed with zero failures/errors or attempted blocked side effects. Network, database, process and production file-write transports were prohibited. Three historical pre-hardening reproduction tests were excluded; three helper tests were adapted to extract current live helpers. No proposed rotation was tested. |
+| VERIFIED | Scoped readers | Eight existing job identities each succeeded on one allowed read with current credentials. A cache-prewarmer timeout passed on a bounded retry. Five inspected readers still require both their identity and the application key; three Plaid readers succeeded with valid scoped identity and a synthetic invalid application key. No job, sync, collector or report-send program was run. |
+| VERIFIED | Supabase inventory | All 26 active function bundles parsed without execution: 426 source modules with no targeted legacy-key or Dashboard API/key references. Eleven active cron commands and inspected non-system stored routines had no targeted references. Twenty-one Edge secret digests had no legacy-key match. Dynamic external callers are outside this conclusion. |
+| VERIFIED | Browser baseline | An existing administrator session reloaded `https://nudashboard.com/kpis`, remained signed in and populated aggregate KPI cards and office comparison. No session tokens extracted. This is neither fresh-login nor post-rotation proof. |
+| VERIFIED | Provider preservation | Inspected Dentrix Ascend, Plaid, Gusto, Amazon Business and Supabase configuration files had no literal legacy-key match and unchanged before/after hashes. This establishes preservation, not every provider transaction's success. |
+| VERIFIED | Agent access preservation | Inspected local Claude and Antigravity configuration files were unchanged with no literal legacy-key match. The separate MCP bearer verifier rejected missing/invalid-token transport probes with 401. Agent-managed OAuth sessions and each agent's actual authenticated data workflow were not exercised. No fresh acknowledgement is claimed. |
+| VERIFIED | Live state | Website and public/internal health checks returned 200. Seven relevant API/tunnel/MCP services stayed active with unchanged process IDs. Checked live source and entry-asset hashes were unchanged. No frontend rebuild or deployment occurred. |
+| VERIFIED | Policy drift | Two live authorization modules differ from older preserved copies. Current staff/permission behavior must be preserved; do not overwrite live code with the older baseline. Tests used current copies. |
+
+## Required before retirement
+
+- **ASSUMED — consumer closure:** External clients, legacy token issuance, secondary report/export paths and infrequent callers still need explicit disposition. The broad host scan was time-bounded; the focused scan covered 896 files in ten roots with explicit depth/type limits.
+- **ASSUMED — compatible transition:** Prepare a reviewed change preserving authenticated users, office/role restrictions, named grants and exact job scopes while removing reliance on a public browser secret. Never embed a new privileged key in browser JavaScript, accept the old key alone as identity, or broaden access to pass tests.
+- **ASSUMED — changed-system proof:** Validate old/open and fresh sessions, representative roles, affected readers/reports, actual Claude/Antigravity access, invalid/off-scope rejection and rollback against the proposed change. Current-system checks do not establish this.
+- **ASSUMED — rollout readiness:** Reconcile exact live source/artifact with the reviewed change, preserve live policy deltas, prepare isolated validation and verified rollback, and account for scheduled work before a restart. Port 8002 is a live authentication dependency, not a test slot.
+- **ASSUMED — recovery after rotation:** Refresh encrypted configuration recovery material on Synology and Spaces, verify both copies and document retired-key restore restrictions after a validated change. Existing backups are unchanged and must not silently reactivate a retired key.
+- **VERIFIED — separate lifecycle task:** Eight job identities expire at `2026-12-16T22:55:05.380984+00:00`. This audit did not renew them or change scopes.
+- **VERIFIED — certainty boundary:** Baseline results cannot guarantee future availability or prove every connection. The owner has not waived continuity requirements; unresolved compatibility gates keep rotation on hold.
+
+## Private evidence and coordination
+
+- **VERIFIED — evidence:** The owner's Nu Portal project directory `outputs/2026-12-04/legacy-key-rotation/` contains `ASSESSMENT.md`, `route-guard-check.json`, `native-audit-tests.json`, `live-read-checks.json`, `edge-source-closure.json`, `mcp-and-prewarm-check.json`, `mcp-path-check.py.summary.json`, `final-access-check.py.summary.json` and `final-local-check.json`. Detailed caller/configuration metadata, copied live source and function bundles stay outside Git. These are audit evidence, not a new backup or runnable recovery package.
+- **VERIFIED — coordination boundary:** Follow the [collaboration protocol](COLLABORATION_PROTOCOL.md). Repository synchronization, existing credential authorization and runtime access are distinct. Never copy credentials into prompts or infer another agent's acknowledgement.
+- **VERIFIED — related context:** [Project state](PROJECT_STATE.md), [security requirements](SECURITY_AND_COMPLIANCE.md#legacy-application-key-follow-up--december-4-2026), [recovery manifest](RECOVERY_MANIFEST.md#legacy-key-audit-and-restore-boundary--december-4-2026) and [agent changelog](CHANGELOG_AGENTS.md).

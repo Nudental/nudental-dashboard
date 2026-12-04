@@ -1,5 +1,11 @@
 # Recovery manifest — canonical shared index
 
+## Legacy-key audit and restore boundary — December 4, 2026
+
+- **VERIFIED:** The [legacy-key readiness assessment](LEGACY_KEY_READINESS.md) records the expanded current-system audit and indexes its private evidence. Rotation remains held; no provider, agent, job, SSH or Supabase credential was changed and no new recovery package was produced.
+- **VERIFIED:** Existing dated backups remain valid only for their recorded scope and revision. The audit's copied source/configuration metadata and function bundles are private working evidence, not a verified replacement for those backups.
+- **ASSUMED:** Before a future rotation, capture the exact compatible source/configuration and validate rollback. After a validated rotation, refresh encrypted configuration backups on Synology and Spaces and verify both readbacks. Record retired-key restore restrictions so an old archive cannot silently reactivate the exposed credential. Do not overwrite historical archives or publish credential values.
+
 ## What is in Git versus private storage
 
 **VERIFIED:** The authoritative private December 3 recovery guide and its offline HTML, schema/table/function inventories, raw verification receipts and encrypted archives were delivered to Synology and private DigitalOcean Spaces. This public repository contains a sanitized architecture, metadata-only schema catalog, hashes, private-artifact locators, and credential-free historical script snapshots. It contains no data backup or usable secret values.
