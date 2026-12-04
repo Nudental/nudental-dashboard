@@ -36,6 +36,18 @@
       "sha256": "4e02e78587685514f5d32af2454b2a7af7c4c3b6c0e6990750c5ab8ac3264daf",
       "nas_path": "\\\\HomeNAS.local\\Business\\NU-Dental\\Backups\\Recovery-Reference\\2026-12-03\\NU-Dashboard-infrastructure-supplement-2026-12-03.7z",
       "spaces_uri": "s3://yabezy-photos/backups/nu-dental/recovery-reference/2026-12-03/NU-Dashboard-infrastructure-supplement-2026-12-03.7z"
+    },
+    {
+      "archive": "NU-Dashboard-merged-main-e68cae8-2026-12-03.7z",
+      "bytes": 11388993,
+      "sha256": "3fa5f6979f053569f01c432dbe0dbc78a5efb1fa47a955b7d4a96ef429c28429",
+      "nas_path": "\\\\HomeNAS.local\\Business\\NU-Dental\\Backups\\Recovery-Reference\\2026-12-03\\merged-main-e68cae8-final\\NU-Dashboard-merged-main-e68cae8-2026-12-03.7z",
+      "spaces_uri": "s3://yabezy-photos/backups/nu-dental/recovery-reference/2026-12-03/merged-main-e68cae8-final/NU-Dashboard-merged-main-e68cae8-2026-12-03.7z",
+      "main_sha": "e68cae834ca2dc82ca918afd9ef6a0c22c262635",
+      "tree_sha": "ae1d8b8297620f3033394c38746e610495d7bd07",
+      "verification_receipt": "BACKUP-DELIVERY-VERIFIED.json",
+      "verification_receipt_sha256": "cd28078e864c8d4a4334f44f2e21ddf526aa4482d1501bd13631f7ee78433bb4",
+      "coverage": "Main-reachable Git history, exact tracked source, shared recovery context and three-agent acknowledgement; not a fresh database or production backup."
     }
   ]
 }
