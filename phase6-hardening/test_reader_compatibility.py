@@ -19,7 +19,7 @@ import urllib.request
 from urllib.parse import urlsplit
 from unittest.mock import patch
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 import api_access_runtime as runtime
@@ -50,9 +50,11 @@ def registry():
     } for name,paths in {**READER_PATHS,'plaid-sync':frozenset({'/plaid/accounts','/plaid/transactions'})}.items()]}
 
 
-def extract(source, name, namespace):
+def extract(source, name, namespace, strip_decorators=False):
     nodes=[n for n in ast.parse(source).body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)) and n.name==name]
     if len(nodes)!=1: raise ValueError('Expected one reviewed definition')
+    if strip_decorators:
+        nodes[0].decorator_list=[]
     exec(compile(ast.Module(body=nodes,type_ignores=[]),'isolated-'+name,'exec'),namespace)
     return namespace[name]
 
@@ -79,6 +81,12 @@ class CandidateTests(unittest.TestCase):
             for bad in [raw+b'\n',updated]:
                 with self.assertRaises(ValueError):preparation.candidate(name,bad)
         with self.assertRaises(ValueError):preparation.candidate('collab_main.py',b'')
+
+    def test_request_parameter_is_required_even_if_a_new_hash_is_reviewed(self):
+        for signature in ['x_api_key=None', 'request=None', 'request: str=None', '**request']:
+            node=ast.parse('def verify_api_key('+signature+'):\n    pass').body[0]
+            with self.assertRaises(ValueError):preparation.require_request_parameter(node)
+        preparation.require_request_parameter(ast.parse('def verify_api_key(request: Request):\n    pass').body[0])
 
     def test_agent_and_provider_components_are_not_patch_targets(self):
         for name in ['mcp_server.py','collab_main.py','daily_report.py','api_identity.py','api_expense_read_policy.py','nudashboard_read_identity.py']:
@@ -109,7 +117,7 @@ class AsgiCase(unittest.TestCase):
         self.enterContext(patch.object(runtime,'authorize_payroll',side_effect=lambda req,load:
             authenticate_payroll_request(req,SimpleNamespace(resolve=users),JobResolver(lambda:self.config))))
 
-    def client(self,name='main.py',candidate=True):
+    def client(self,name='main.py',candidate=True,actual_mcp=False):
         raw=(INPUTS/name).read_bytes()
         source=(preparation.candidate(name,raw) if candidate else raw).decode()
         dependency=extract(source,'verify_api_key',{'Optional':Optional,'Request':Request,'Header':Header,
@@ -133,18 +141,26 @@ class AsgiCase(unittest.TestCase):
         async def handler(request:Request):
             self.handled.append((request.method,request.url.path))
             return {'synthetic':True}
+        mcp=None
+        if actual_mcp:
+            mcp=extract(source,'mcp_proxy',{'Request':Request,'FastAPIResponse':Response,
+                'os':SimpleNamespace(environ={'MCP_SERVER_PORT':'5222'})},strip_decorators=True)
         # Retain each declaration's actual app-key dependency, never execute body.
         seen=set()
         for node in tree.body:
             if not isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)):continue
             for dec in node.decorator_list:
-                if not isinstance(dec,ast.Call) or not isinstance(dec.func,ast.Attribute) or dec.func.attr not in {'get','post','put','patch','delete','head','options'}:continue
+                if not isinstance(dec,ast.Call) or not isinstance(dec.func,ast.Attribute) or dec.func.attr not in {'get','post','put','patch','delete','head','options','api_route'}:continue
                 if not isinstance(dec.func.value,ast.Name) or dec.func.value.id!='app':continue
-                path=ast.literal_eval(dec.args[0]);method=dec.func.attr.upper()
-                if (method,path) in seen:continue
-                seen.add((method,path))
+                path=ast.literal_eval(dec.args[0])
+                methods=([dec.func.attr.upper()] if dec.func.attr!='api_route' else
+                    ast.literal_eval(next(kw.value for kw in dec.keywords if kw.arg=='methods')))
                 uses=any(isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='Depends' and n.args and isinstance(n.args[0],ast.Name) and n.args[0].id=='verify_api_key' for n in ast.walk(node))
-                app.add_api_route(path,handler,methods=[method],dependencies=[Depends(dependency)] if uses else [])
+                for method in methods:
+                    if (method,path) in seen:continue
+                    seen.add((method,path))
+                    app.add_api_route(path,mcp if actual_mcp and node.name=='mcp_proxy' else handler,
+                        methods=[method],dependencies=[Depends(dependency)] if uses else [])
         return self.enterContext(TestClient(app))
 
 
@@ -206,9 +222,71 @@ class FrameworkTests(AsgiCase):
                     self.assertEqual((a.status_code,a.content),(b.status_code,b.content))
         for client in [before,after]:
             self.assertEqual(client.get('/plaid/accounts',headers={'Authorization':'Bearer '+TOKENS['plaid-sync']}).status_code,200)
-        # Independent MCP/provider authentication executes downstream unchanged.
-        for path in ['/mcp','/.well-known/oauth-authorization-server','/health']:
-            self.assertEqual(before.get(path).status_code,after.get(path).status_code)
+        # These are registered synthetic routes: explicitly require reachability.
+        for client in [before,after]:
+            for path in ['/.well-known/oauth-authorization-server','/health']:
+                result=client.get(path)
+                self.assertEqual(result.status_code,200)
+                self.assertEqual(result.json(),{'synthetic':True})
+
+    def test_missing_helper_preserves_legacy_key_and_denies_exception_without_500(self):
+        for entry in preparation.REVIEWED_SHA256:
+            client=self.client(entry)
+            with patch.dict(sys.modules,{'api_reader_compatibility':None}):
+                for key,status in [(CURRENT_KEY,200),(OLD_KEY,401),('synthetic-invalid',401),(None,401)]:
+                    headers={'Authorization':'Bearer '+TOKENS['data-validator']}
+                    if key is not None:headers['X-API-Key']=key
+                    result=client.get('/v2/goals',headers=headers)
+                    self.assertEqual(result.status_code,status)
+                    if status==401:self.assertEqual(result.json(),{'detail':'Invalid or missing API key'})
+
+    def test_actual_mcp_proxy_preserves_paths_methods_and_separate_auth(self):
+        import httpx
+        original_async_client=httpx.AsyncClient
+        token='synthetic-separate-mcp-token-value-over-32-characters'
+        class TokenVerifier:
+            def __init__(self,**kwargs):pass
+        verifier=extract((INPUTS/'mcp_server.py').read_text(),'EnvironmentTokenVerifier',{
+            'TokenVerifier':TokenVerifier,'AccessToken':SimpleNamespace,'secrets':secrets,
+            'CHATGPT_MCP_TOKEN':token})()
+        forwarded=[]
+        async def upstream(request):
+            forwarded.append((str(request.url),request.method,dict(request.headers),request.content))
+            bearer=request.headers.get('Authorization','').removeprefix('Bearer ')
+            allowed=await verifier.verify_token(bearer)
+            return httpx.Response(200 if allowed else 401,json={'synthetic_mcp':bool(allowed)})
+        transport=httpx.MockTransport(upstream)
+        def offline_client(**kwargs):
+            return original_async_client(transport=transport,**kwargs)
+        for entry in preparation.REVIEWED_SHA256:
+            for candidate in [False,True]:
+                client=self.client(entry,candidate=candidate,actual_mcp=True)
+                with patch.object(httpx,'AsyncClient',side_effect=offline_client):
+                    for path,target in [('/mcp','http://127.0.0.1:5222'),('/mcp/mcp','http://127.0.0.1:5222/mcp')]:
+                        for method in ['GET','POST']:
+                            for bearer in [token,'synthetic-wrong-mcp',CURRENT_KEY,'']:
+                                headers={'X-API-Key':OLD_KEY,'Content-Type':'application/json'}
+                                if bearer:headers['Authorization']='Bearer '+bearer
+                                before=len(forwarded)
+                                body=b'{"synthetic":true}' if method=='POST' else b''
+                                result=client.request(method,path,headers=headers,content=body)
+                                self.assertEqual(result.status_code,200 if bearer==token else 401)
+                                self.assertEqual(result.json(),{'synthetic_mcp':bearer==token})
+                                self.assertEqual(len(forwarded),before+1)
+                                url,verb,sent,payload=forwarded[-1]
+                                self.assertEqual(url.rstrip('/'),target)
+                                self.assertEqual(verb,method)
+                                self.assertEqual(sent['authorization'],headers.get('Authorization',''))
+                                self.assertEqual(payload,body)
+                                self.assertNotIn('x-api-key',sent)
+                        before=len(forwarded)
+                        response=client.options(path)
+                        self.assertEqual(response.status_code,200)
+                        self.assertEqual(response.headers['access-control-allow-methods'],'GET, POST, OPTIONS')
+                        self.assertEqual(len(forwarded),before)
+                    before=len(forwarded)
+                    self.assertEqual(client.get('/mcp/mcp',headers={'Authorization':'Bearer '+TOKENS['data-validator']}).status_code,403)
+                    self.assertEqual(len(forwarded),before)
 
 
 class AgentVerifierTests(unittest.IsolatedAsyncioTestCase):

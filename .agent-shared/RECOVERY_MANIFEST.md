@@ -2,6 +2,8 @@
 
 ## Legacy-key audit and restore boundary — December 4, 2026
 
+- **VERIFIED — item-1 package check:** The [review follow-up](../phase6-hardening/READER-COMPATIBILITY.md#review-follow-up-item-1) requires the two transformed entry files and `api_reader_compatibility.py` to match the reviewed inputs/helper exactly; missing, changed, unpatched or symlinked payloads fail the offline check. The runner checks before/after tests without importing the application and records `release_approved: false`. Recheck the exact installation payload and live-source drift before a separately authorized release. This is not an installation or rollback procedure and does not refresh the existing backups.
+
 - **VERIFIED — prepared source only:** The [reader compatibility candidate](../phase6-hardening/READER-COMPATIBILITY.md) and isolated test receipt are new private working artifacts, not a deployed release or a Synology/Spaces backup refresh. Its two private entry files retain production literals and must remain outside Git. Recoverable original inputs and candidate hashes are indexed in private test evidence; validate a release-specific rollback before any later authorized installation.
 
 - **VERIFIED:** The [legacy-key readiness assessment](LEGACY_KEY_READINESS.md) records the expanded current-system audit and indexes its private evidence. Rotation remains held; no provider, agent, job, SSH or Supabase credential was changed and no new recovery package was produced.

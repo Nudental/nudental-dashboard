@@ -12,12 +12,15 @@ import importlib.util
 import io
 import json
 import os
+import socket
 from pathlib import Path
 import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
+from reader_compatibility_guard import SideEffectGuard, check_dns_guard
 
 
 def main():
@@ -41,20 +44,15 @@ def main():
     output.mkdir(mode=0o700);temp=output/'temp';temp.mkdir();tempfile.tempdir=str(temp)
     sys.path[:0]=[str(inputs),str(base/'phase6-hardening')]
     os.environ['NDASH_COMPAT_INPUTS']=str(inputs)
-    blocked=[]
-    def guard(event,values):
-        if event in {'socket.connect','socket.connect_ex','subprocess.Popen','os.system','sqlite3.connect'}:
-            blocked.append(event);raise RuntimeError('External side effect prohibited')
-        if event=='open' and values and isinstance(values[0],(str,bytes)):
-            path=Path(os.fsdecode(values[0])).resolve()
-            parts=set(path.parts)
-            if '.config' in parts or '.openclaw' in parts and '.venv' not in parts:
-                blocked.append('production-file');raise RuntimeError('Production file access prohibited')
-            mode=values[1] if len(values)>1 else None;flags=values[2] if len(values)>2 else 0
-            writing=(isinstance(mode,str) and any(s in mode for s in 'wax+')) or (isinstance(flags,int) and flags&(os.O_WRONLY|os.O_RDWR|os.O_CREAT|os.O_TRUNC))
-            if writing and not path.is_relative_to(output):
-                blocked.append('outside-output-write');raise RuntimeError('Outside output write prohibited')
+    guard=SideEffectGuard(output);blocked=guard.blocked
     sys.addaudithook(guard)
+    dns_checks=check_dns_guard(guard)
+    # urllib3 otherwise probes IPv6 by binding a loopback socket during import.
+    # Avoid that probe in this offline process; all bind/connect guards stay on.
+    with patch.object(socket,'has_ipv6',False):
+        import urllib3.util.connection as urllib3_connection
+    if urllib3_connection.HAS_IPV6:
+        raise RuntimeError('Offline urllib3 capability initialization failed')
     spec=importlib.util.spec_from_file_location('prepare_compat',base/'tools/prepare-reader-compatibility.py')
     preparation=importlib.util.module_from_spec(spec);spec.loader.exec_module(preparation)
     artifacts=[]
@@ -65,6 +63,7 @@ def main():
     helper=(base/'phase6-hardening/api_reader_compatibility.py').read_bytes()
     (output/'api_reader_compatibility.py').write_bytes(helper)
     artifacts.append({'name':'api_reader_compatibility.py','candidate_sha256':hashlib.sha256(helper).hexdigest()})
+    package_check=preparation.verify_package(output,inputs,base/'phase6-hardening/api_reader_compatibility.py')
     mapping={'NDASH_API_TEMPLATE':output/'main.py','NDASH_REPORT_TEMPLATE':inputs/'report_export.py',
         'NDASH_OTP_TEMPLATE':inputs/'otp_auth.py','NDASH_AMAZON_TEMPLATE':inputs/'amazon_service.py',
         'NDASH_CLINICAL_SERVICE':inputs/'ascend_service.py','NDASH_DATA_VALIDATOR_SOURCE':inputs/'validate_data.py'}
@@ -72,7 +71,7 @@ def main():
         if not path.is_file():raise ValueError('Missing private test input')
         os.environ[env]=str(path)
     suites=[unittest.defaultTestLoader.discover(str(base/'phase6-hardening'),pattern=pattern)
-        for pattern in ('test_api_*.py','test_reader_compatibility.py')]
+        for pattern in ('test_api_*.py','test_reader_compatibility*.py')]
     import test_api_core_jobs
     def current_helper_setup(self):
         node=next(n for n in ast.parse((inputs/'validate_data.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='api')
@@ -94,10 +93,18 @@ def main():
     excluded=[t.id() for t in cases if t.id() in excluded_names]
     stream=io.StringIO()
     result=unittest.TextTestRunner(stream=stream,verbosity=2).run(unittest.TestSuite(t for t in cases if t.id() not in excluded_names))
+    if preparation.verify_package(output,inputs,base/'phase6-hardening/api_reader_compatibility.py') != package_check:
+        raise ValueError('Candidate package changed during tests')
     report={'checked_at':datetime.now(timezone.utc).isoformat(),'tests_run':result.testsRun,
         'failures':[t.id() for t,e in result.failures],'errors':[t.id() for t,e in result.errors],
         'skips':[(t.id(),why) for t,why in result.skipped],
         'historical_reproductions_excluded':excluded,'current_helper_tests_adapted':3,
+        'dns_guard_self_tests':dns_checks,'offline_package_check':package_check,'release_approved':False,
+        'urllib3_ipv6_probe_disabled':True,
+        'reviewed_code_sha256':{name:hashlib.sha256((base/name).read_bytes()).hexdigest() for name in (
+            'tools/prepare-reader-compatibility.py','tools/test-reader-compatibility-isolated.py',
+            'tools/reader_compatibility_guard.py','phase6-hardening/api_reader_compatibility.py',
+            'phase6-hardening/test_reader_compatibility.py','phase6-hardening/test_reader_compatibility_safety.py')},
         'blocked_side_effects':blocked,'artifacts':artifacts,'success':result.wasSuccessful() and not blocked}
     (output/'verification.json').write_text(json.dumps(report,indent=2))
     (output/'tests.private.log').write_text(stream.getvalue())
