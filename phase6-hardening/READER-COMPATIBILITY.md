@@ -164,8 +164,10 @@ The later [item-2 assessment](../.agent-shared/CONNECTION_CONTINUITY.md) confirm
 that five representative human reads, the separate report-export entry guard
 and its internal reads still fail under a simulated key change. Additional
 legacy-token/stream/Amazon guards and a pre-existing MCP proxy protocol gap
-remain. Existing browser exports and eight current reader checks passed, but
-fresh real login and each agent's actual session remain unverified. This
+remain. Existing browser exports and eight current reader checks passed. The
+owner-returned www sign-in tab is authenticated and survives reload; no further
+owner sign-in is pending. Other real roles, post-change sessions and each
+agent's actual session remain unverified. This
 five-reader implementation is unchanged by the documentation-only assessment;
 do not promote it as complete application-key retirement.
 
