@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh Nu Dashboard agent aggregates every fifteen minutes
+[Timer]
+OnCalendar=*:0/15
+RandomizedDelaySec=30s
+Persistent=yes
+[Install]
+WantedBy=timers.target

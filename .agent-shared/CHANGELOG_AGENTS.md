@@ -52,3 +52,7 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 - Verification: all 1,675 source blobs matched Git; both encrypted destination copies were fully read, decrypted, payload-checked and independently reconstructed with Git fsck passing. Shared audit and whitespace checks run before this documentation push. Spaces ACLs were owner-only with anonymous HTTP 403; password remained separate.
 - Corrections during preparation: disabled Windows archive line-ending conversion; fetched full history after the shallow bundle failed an isolated restore. The preliminary NAS directory is clearly marked incomplete; the corrected verified directory is authoritative. Existing backups were preserved.
 - Effects/limits: new backup files and this documentation only. No production deployment, data export, collector execution, schema change, credential rotation or service restart. Existing recovery gaps remain open.
+
+## 2026-12-04T22:31:00-05:00 — Codex — permanent peer audit candidate
+
+- Branch `codex/permanent-agent-audit`, based on `22fdcb7`. Claude and Antigravity independently reviewed client enrollment and aggregate boundaries. The candidate adds a dedicated Worker, SQLite Durable Object inbox, private aggregate publisher and scoped desktop adapter. Local synthetic and Worker runtime checks passed. Source verification ran privately. Deployment and native client receipts are tracked separately. No change to dashboard access rules or its legacy key.

@@ -1,0 +1,10 @@
+[Unit]
+Description=Publish bounded Nu Dashboard Executive Overview aggregates
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B %h/.local/lib/nu-dashboard-agents/upload.py %h/.openclaw/workspace/ascend_api/middleware %h/.config/nu-dashboard-agents/publisher.token
+UMask=0077
+NoNewPrivileges=yes
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=100

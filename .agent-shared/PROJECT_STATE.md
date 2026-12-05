@@ -137,3 +137,8 @@ Source: owner's `nu-holding-marketing` AGENTS.md/CLAUDE.md/GEMINI.md and local N
 | VERIFIED | Codex, Claude Code and Antigravity each fetched/acknowledged merged main `e68cae8` and its matching tree | Acknowledgement is commit-specific; subsequent revisions need new cross-checks. See the post-merge checkpoint above |
 
 - **VERIFIED — change log:** Record every completed task or schema change in [CHANGELOG_AGENTS.md](CHANGELOG_AGENTS.md), including timestamp, agent, branch/PR, affected files/systems, verification, and unresolved limits. Update this state and recovery manifest in the same PR when their facts change.
+
+## Permanent peer audit service candidate
+
+- **VERIFIED 2026-12-04** — The [agent audit implementation](../agent-audit/README.md) uses the Executive Overview net production and collection calculations and publishes only fixed four-office, fixed-period aggregates. The private source check returned current source dates and withheld thin activity. No dashboard application key is used.
+- **VERIFIED** — Isolated tests covered server-derived identity, independent revocation, the scoped publisher, stale snapshots, private inbox and a SQLite Durable Object round trip. **ASSUMED** — Permanent enrollment, production parity and all three native client receipts require individual verification.

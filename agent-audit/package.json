@@ -1,0 +1,15 @@
+{
+  "name": "nu-dashboard-agent-audit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test gateway.test.mjs && wrangler deploy --dry-run --outdir .wrangler/build && node --test worker.test.mjs"
+  },
+  "dependencies": {
+    "jose": "6.2.19"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0",
+    "wrangler": "4.171.0"
+  }
+}

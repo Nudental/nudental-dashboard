@@ -93,3 +93,7 @@ Current official instructions: [Supabase restoration](https://supabase.com/docs/
 - **VERIFIED — restore:** Verify the encrypted archive, extract privately using 7-Zip, compare payload hashes with `BACKUP-MANIFEST.json`, then follow `RESTORE-MERGED-MAIN.md`. For Git reconstruction, initialize a NEW empty repository with git init --initial-branch=recovery-staging and fetch the bundle's `refs/remotes/origin/main` into `refs/heads/main`; check out main and verify the full SHA/tree above. Do not deploy or execute recovered code merely to inspect it.
 - **VERIFIED — preliminary-copy boundary:** The sibling NAS directory `merged-main-e68cae8` is explicitly marked `INCOMPLETE-DO-NOT-RESTORE.txt`; its initial shallow-history bundle failed restoration. Use only `merged-main-e68cae8-final` and the verified receipt. The corrected bundle was created after fetching complete history.
 - **VERIFIED — limits:** No new database export, cloud configuration backup, migration or deployment. Existing data/service packages, shared-service exclusions, credential gaps and untested full-application recovery remain unchanged. Unrelated branches/tags and GitHub discussions/settings are not included in the main-reachable bundle.
+
+## Agent audit service candidate
+
+- **VERIFIED** — [The service recovery instructions](../agent-audit/README.md) cover the dedicated Worker and inbox binding, independent machine registrations and outbound aggregate publisher. Existing dashboard backups predate this service. No cloud recovery or external backup of its inbox has been verified.
