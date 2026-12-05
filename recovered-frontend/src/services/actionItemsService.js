@@ -319,7 +319,7 @@ export const actionItemsService = {
           due_date: dueDate,
           priority,
           office_name: officeName,
-          app_url: appUrl || 'https://nudentalr1699.builtwithrocket.new',
+          app_url: appUrl || 'https://nudashboard.com',
         },
       });
       if (error) throw error;

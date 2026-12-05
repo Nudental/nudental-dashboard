@@ -293,7 +293,7 @@ const AuditReports = () => {
             top_actions: stats?.topActions?.map(([a, c]) => `${a}: ${c}`)?.join(', '),
             recipients: config?.recipients,
             export_format: config?.exportFormat,
-            app_url: 'https://nudentalr1699.builtwithrocket.new',
+            app_url: 'https://nudashboard.com',
           },
         },
       });

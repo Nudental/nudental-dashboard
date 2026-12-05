@@ -157,8 +157,8 @@ const AccountSettings = () => {
   const handleDeactivate = async () => {
     try {
       await updateProfile({ is_active: false, status: 'Inactive' });
-      await signOut();
-      navigate('/login');
+      const result = await signOut();
+      if (!result?.superseded && !result?.error) navigate('/login');
     } catch (err) {
       console.error('Deactivation error:', err);
     }

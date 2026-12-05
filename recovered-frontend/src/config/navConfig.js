@@ -1,3 +1,4 @@
+import {canReadRawRegisters} from './ownerRegister';
 /**
  * NuDashboard Navigation Configuration
  * Data-driven grouped nav structure for the left sidebar.
@@ -537,6 +538,7 @@ export const ROUTE_TO_NAV = NAV_GROUPS?.reduce((acc, group) => {
  * Check if a nav item is visible for a given user profile + permissions
  */
 export function isNavItemVisible(item, userProfile, hasPermission) {
+  if (item?.id === "transaction-audit") return canReadRawRegisters(userProfile);
   // Preserve the already-published private communications access exactly.
   if (['office-texts', 'internal-campaigns'].includes(item?.id)) {
     return userProfile?.role === 'super_admin' || (userProfile?.role === 'regional_manager' &&

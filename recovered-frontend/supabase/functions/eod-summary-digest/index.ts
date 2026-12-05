@@ -136,7 +136,7 @@ serve(async (req) => {
   try {
     const today = new Date().toISOString().split('T')[0];
     const reportDate = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    const appUrl = "https://nudentalr1699.builtwithrocket.new";
+    const appUrl = "https://nudashboard.com";
 
     // Fetch all active offices
     const officesRes = await fetch(`${SUPABASE_URL}/rest/v1/offices?is_active=eq.true&select=id,name`, {

@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { dashboardEnvironment } from '../config/dashboardEnvironment';
 
-const APP_URL = 'https://nudentalr1699.builtwithrocket.new';
+const APP_URL = 'https://nudashboard.com';
 
 const ROLE_LABELS = {
   staff: 'Staff',

@@ -203,8 +203,8 @@ const MainLayout = () => {
       <GateBlockedScreen
         message={profileGateMessage}
         onSignOut={async () => {
-          await signOut();
-          navigate('/login', { replace: true });
+          const result = await signOut();
+          if (!result?.superseded && !result?.error) navigate('/login', { replace: true });
         }}
       />
     );

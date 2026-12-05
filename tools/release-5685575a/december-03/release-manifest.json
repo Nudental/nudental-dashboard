@@ -1,0 +1,163 @@
+{
+  "created_at": "2026-12-03T16:21:51.663Z",
+  "expected_deployment": "fb113de7-808d-40e1-8fdd-7437a7a6522b",
+  "baseline_commit": "138d0ca9d5650c68e1ab5e1cae2b23bb388523a2",
+  "entry": "assets/index-BKMw_G2J-rocket-exit-20261203.js",
+  "files": {
+    "assets/GustoBenefits-CG7Iyab--rocket-exit-20261203.js": "c563422e0b678545e9e188c4e632071d64eab1c8ce249b0fec08bf7ed7776139",
+    "assets/GustoBenefits-CG7Iyab-.js": "db287ba26dc26e9facb509415b01d4a3eb35c71d225a099cfdc2d106d73bd43a",
+    "assets/GustoImportHistory-DjF1h7R8-rocket-exit-20261203.js": "07ef2616efe1947302899ff0ac48f9146a50637cd357c8530431ed8abfd6cab3",
+    "assets/GustoImportHistory-DjF1h7R8.js": "dc55631df1ced2841a7c1f27725c210be5b7c59e7e13d0ab638506afca717682",
+    "assets/GustoPaySchedules-BrkcGHxq-rocket-exit-20261203.js": "d5e9e35675a8eccdbf5605c9781f5971b02f3f3945881374a07cba2587660025",
+    "assets/GustoPaySchedules-BrkcGHxq.js": "b8d47b42d440a26daf22ac2b6f725d6e8a35cfdeac3a65d05bcf4390337885a0",
+    "assets/GustoTimeAndAttendance-C0UeddF6-rocket-exit-20261203.js": "2b063c53a6f3bf80339d0def01898578c9a98468b6f0869d71280ec94f80043d",
+    "assets/GustoTimeAndAttendance-C0UeddF6.js": "4b5ea4c2fab0a5cdee11ef5ceb410a3d046684f817e1b6a3af89b103a3413cd3",
+    "assets/images/no_image.png": "11011ce05a033d158c97f29efceac3d578328de8ec1ef1149343575d2e655260",
+    "assets/images/nu-dental-stacked-logo_1_-1772244427227.png": "4ef08daea4f70b14bd93d015aee7c82f90f09510c70060f95257ae7d4b8a02cd",
+    "assets/images/thenudental-logo-color__1_-1778797289362.png": "eb1a880fbcc75c6cca52b5aa291b544b38985fdf4aa794726b7bcfdef2568835",
+    "assets/index-BKMw_G2J-rocket-exit-20261203.js": "1d9a076d7b414cf82ec35d4d61d751ea2d6ac09c8aff0223c6acc6a3ce0dc399",
+    "assets/index-BKMw_G2J.js": "e39080b9f8a6dfd97a80b04ff78e0a41ced1bb92fea72e598e98ba0b8042bdbf",
+    "assets/index-BWNWQNDm-rocket-exit-20261203.js": "9f5bc245bac029c648e478a6ec07d1566e20ee57e88c86965b0444ed5e966374",
+    "assets/index-BWNWQNDm.js": "2e57b9900857bcbac38a4843d06946cb969eaa12da268bf96f435031db917ff9",
+    "assets/index-CAbYHkep.css": "acf8b157276726d656dbc32c34582898fd2ebc02b5ec8787edb4daca150b3e77",
+    "assets/index-DX2CBoqr-rocket-exit-20261203.js": "f8daba00c328770ebb5eded910153552da6b40d03e32487c5d14bfcfa4792d79",
+    "assets/index-DX2CBoqr.js": "c710562d108e01c12fa2c318812153719776da29af74861dcb3f079e72cf73bb",
+    "assets/index.es-54b0I5zf-rocket-exit-20261203.js": "2bf5e57412ad0930fa0b810c0716962d25c3fcb43900be4c7ba10b1dddf4bcdb",
+    "assets/index.es-54b0I5zf.js": "210a729dd1c139646e5b176c2f5ef3d8589e4d9a14c9b6198ce52c45c57188dd",
+    "assets/passwordRequirements-DccHfdmo-rocket-exit-20261203.js": "209a92995ce1e413f7577df382eeb7455fff0a4bf06814e563d12e2723caced7",
+    "assets/passwordRequirements-DccHfdmo.js": "209a92995ce1e413f7577df382eeb7455fff0a4bf06814e563d12e2723caced7",
+    "assets/purify.es-DDpmou9H-rocket-exit-20261203.js": "105c3beaae6dff18789227ab6e7ef38bbbac7f9fc7c175490cd9ccc4b4980cd8",
+    "assets/purify.es-DDpmou9H.js": "105c3beaae6dff18789227ab6e7ef38bbbac7f9fc7c175490cd9ccc4b4980cd8",
+    "assets/recovery-D35u2LJX.css": "9bc050d249d9b691909b745e1fa8242270aa7f755855af17d98fc2023712c2a6",
+    "assets/recovery-S2ckNeUA-rocket-exit-20261203.js": "e9eb98fa7079f3bd36a24178914e4c0c66f7f942a2cc0e43d94245f567e88ce9",
+    "assets/recovery-S2ckNeUA.js": "6dca4bad4196c7b41a5f61f99514b87c925e1047a7782285bf2dfe0246d09300",
+    "favicon.ico": "d4b3b0ca985cb77b44f3d3daf60622b4742a58114b8aa6d8bae518a7d8b9c013",
+    "index.html": "e7d8c1b1799ba7b787c61d76496df401c888f466dd71824b0ba50c345c05877f",
+    "manifest.json": "d429f43b98dfefa54a39638849e96d4264a5358f929981dfd920063c250aad78",
+    "recover-account.html": "1f9a31105a6aab770af9180d96e691ff3aeab3fca9f5931e80a615f15bb9ed91",
+    "robots.txt": "e5ab0d231eeb01b4a982d1c79a6729cac9797ad15a69247e4f28ba6afc149b4c",
+    "sw.js": "9d6fd4a9f902953d460cbff6f45bb622cbc6340e183dfdd8ef21d1b95505b25d",
+    "vendor/zxing-wasm-3.1.7/LICENSE": "149a21a979f9ead0b7757bd8559ae336e8e5e47a649c9e5779323c71b674c0c8",
+    "vendor/zxing-wasm-3.1.7/LICENSE-ZXing-CPP": "2e54cd84a645bea25943c75dd8ae67cb291e66a47a11578333c9b4b3b6b86c85",
+    "vendor/zxing-wasm-3.1.7/provenance.json": "e86ed98c9124833ab838dd5dfb9f742c9de2c4e0e2c8b7c3b802a87b16977249",
+    "vendor/zxing-wasm-3.1.7/reader.js": "6654adddf4f83719b7918d827854aa1bf8005dae870151070bf753bc62260f20",
+    "vendor/zxing-wasm-3.1.7/zxing_reader.wasm": "33c8c50be17d0bb05454b4fd3ffb5b5ab9a8e8d1c0ebeb21a1adf4a89c1a8b59"
+  },
+  "edge_functions": [
+    {
+      "slug": "order-request-notifications",
+      "baseline_version": 43,
+      "verify_jwt": false,
+      "files": [
+        {
+          "name": "index.ts",
+          "sha256": "782c23e9d755a5b17ac33cfbafcbd40e1206f4895ce6b493e77f9d1443f81f70"
+        }
+      ]
+    },
+    {
+      "slug": "pace-alert",
+      "baseline_version": 53,
+      "verify_jwt": false,
+      "files": [
+        {
+          "name": "functions/pace-alert/index.ts",
+          "sha256": "e4f731b863694134013089e7f2ebef4eb8534cbe99760f108ae81d7a0bc92481"
+        },
+        {
+          "name": "functions/_shared/syncJobLogger.ts",
+          "sha256": "4b093d2e040c741f5714482d50c2f0b2791a7dde76981bb66b9d4d67e569f8a6"
+        }
+      ]
+    },
+    {
+      "slug": "send-email",
+      "baseline_version": 62,
+      "verify_jwt": false,
+      "files": [
+        {
+          "name": "index.ts",
+          "sha256": "d2152685b1fb9a770288b6a4c9ed4bcbae85b14ba2da0f062df9c21a30bcde86"
+        }
+      ]
+    },
+    {
+      "slug": "send-task-email",
+      "baseline_version": 49,
+      "verify_jwt": false,
+      "files": [
+        {
+          "name": "index.ts",
+          "sha256": "d92a6ba3ac49d0ccd8b3c46622f599beea4db91458c10486fb2fee5e59ed0fef"
+        }
+      ]
+    },
+    {
+      "slug": "weekly-performance-snapshot",
+      "baseline_version": 52,
+      "verify_jwt": false,
+      "files": [
+        {
+          "name": "functions/weekly-performance-snapshot/index.ts",
+          "sha256": "e2219be598425297a2b56f03bc007afba391161b330d004f90299597b0a5511a"
+        },
+        {
+          "name": "functions/_shared/syncJobLogger.ts",
+          "sha256": "4b093d2e040c741f5714482d50c2f0b2791a7dde76981bb66b9d4d67e569f8a6"
+        }
+      ]
+    },
+    {
+      "slug": "monthly-executive-digest",
+      "baseline_version": 39,
+      "verify_jwt": false,
+      "files": [
+        {
+          "name": "functions/monthly-executive-digest/index.ts",
+          "sha256": "88eb6b5fbb5cbd25b5008afac11c6e980bb1b2a9d30e508a3067bcb89bdb4cde"
+        },
+        {
+          "name": "functions/_shared/syncJobLogger.ts",
+          "sha256": "4b093d2e040c741f5714482d50c2f0b2791a7dde76981bb66b9d4d67e569f8a6"
+        }
+      ]
+    },
+    {
+      "slug": "rcm-weekly-digest",
+      "baseline_version": 41,
+      "verify_jwt": false,
+      "files": [
+        {
+          "name": "functions/rcm-weekly-digest/index.ts",
+          "sha256": "186e48f3511e59f676e33f82e1910510371b13af54861c9ebad836378c6430e9"
+        },
+        {
+          "name": "functions/_shared/syncJobLogger.ts",
+          "sha256": "4b093d2e040c741f5714482d50c2f0b2791a7dde76981bb66b9d4d67e569f8a6"
+        }
+      ]
+    },
+    {
+      "slug": "eod-summary-digest",
+      "baseline_version": 48,
+      "verify_jwt": false,
+      "files": [
+        {
+          "name": "index.ts",
+          "sha256": "56934b477c52df144cf89ccbd2f55036c6e5695b7f7735adaef9147362396327"
+        }
+      ]
+    },
+    {
+      "slug": "supply-status-emails",
+      "baseline_version": 39,
+      "verify_jwt": false,
+      "files": [
+        {
+          "name": "index.ts",
+          "sha256": "5b202b443ce46fceb3124f33409fac1f011a2ae7fac0b043c6d29eb532f75b95"
+        }
+      ]
+    }
+  ]
+}

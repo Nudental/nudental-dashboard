@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { notifyOrderSubmitted, notifyOrderStatusChanged } from './pushNotificationService';
 
-const APP_URL = 'https://nudentalr1699.builtwithrocket.new';
+const APP_URL = 'https://nudashboard.com';
 
 // ── Constants ──────────────────────────────────────────────────────────────
 export const ORDER_REQUEST_TYPES = ['Front Desk', 'Back Staff', 'Dental Supply'];

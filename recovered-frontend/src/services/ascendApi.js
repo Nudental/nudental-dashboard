@@ -354,6 +354,7 @@ export const ascendApi = {
    *                 unapplied_credits, estimated_writeoff, net_balance },
    *     by_office: [], metadata: { ... }, _source }
    */
+  getRefundTotals: query => safeFetch(API_BASE + '/rcm/refund-totals?' + query),
   getArAgingOfficial: (officeId) => {
     const base = `${API_BASE}/rcm/ar-aging-official`;
     let url = officeId ? `${base}?officeId=${officeId}` : base;

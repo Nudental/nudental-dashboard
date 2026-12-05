@@ -1,0 +1,12 @@
+{
+  "recovered-frontend/supabase/functions/order-request-notifications/index.ts": "782c23e9d755a5b17ac33cfbafcbd40e1206f4895ce6b493e77f9d1443f81f70",
+  "recovered-frontend/supabase/functions/pace-alert/index.ts": "e4f731b863694134013089e7f2ebef4eb8534cbe99760f108ae81d7a0bc92481",
+  "recovered-frontend/supabase/functions/_shared/syncJobLogger.ts": "4b093d2e040c741f5714482d50c2f0b2791a7dde76981bb66b9d4d67e569f8a6",
+  "recovered-frontend/supabase/functions/send-email/index.ts": "d2152685b1fb9a770288b6a4c9ed4bcbae85b14ba2da0f062df9c21a30bcde86",
+  "recovered-frontend/supabase/functions/send-task-email/index.ts": "d92a6ba3ac49d0ccd8b3c46622f599beea4db91458c10486fb2fee5e59ed0fef",
+  "recovered-frontend/supabase/functions/weekly-performance-snapshot/index.ts": "e2219be598425297a2b56f03bc007afba391161b330d004f90299597b0a5511a",
+  "recovered-frontend/supabase/functions/monthly-executive-digest/index.ts": "88eb6b5fbb5cbd25b5008afac11c6e980bb1b2a9d30e508a3067bcb89bdb4cde",
+  "recovered-frontend/supabase/functions/rcm-weekly-digest/index.ts": "186e48f3511e59f676e33f82e1910510371b13af54861c9ebad836378c6430e9",
+  "recovered-frontend/supabase/functions/eod-summary-digest/index.ts": "56934b477c52df144cf89ccbd2f55036c6e5695b7f7735adaef9147362396327",
+  "recovered-frontend/supabase/functions/supply-status-emails/index.ts": "5b202b443ce46fceb3124f33409fac1f011a2ae7fac0b043c6d29eb532f75b95"
+}

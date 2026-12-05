@@ -190,7 +190,7 @@ serve(async (req) => {
               <tr><td style="padding: 10px 14px; background: #f1f5f9; font-weight: 600; color: #475569; font-size: 13px;">Metrics Included</td><td style="padding: 10px 14px; color: #1e293b; font-size: 13px;">${metrics}</td></tr>
             </table>
             <p style="color: #64748b; font-size: 13px;">Log in to the NU Dental Portal to view the full interactive year comparison report with charts, provider breakdowns, and monthly trends.</p>
-            <a href="${data?.app_url || 'https://nudentalr1699.builtwithrocket.new'}/executive-overview" style="${btnStyle}">View Year Comparison Report</a>
+            <a href="${data?.app_url || 'https://nudashboard.com'}/executive-overview" style="${btnStyle}">View Year Comparison Report</a>
             <p style="color: #94a3b8; font-size: 11px; margin-top: 24px;">This is an automated report. To manage your report schedule, visit the Executive Overview and click "Year Reports".</p>
           </div>
         </div>`;

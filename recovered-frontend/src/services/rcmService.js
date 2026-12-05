@@ -2053,11 +2053,6 @@ export const fetchCollectionRefunds = async ({
     const envelope = await ascendApi?.getCollectionRefunds(params);
 
     // V468 AUDIT: Log raw response shape
-    console.info('[V468 AUDIT] /v2/rcm/collection-refunds raw top-level keys:', envelope ? Object.keys(envelope) : 'null/undefined');
-    if (envelope?.summary) console.info('[V468 AUDIT] collection-refunds raw.summary keys:', Object.keys(envelope?.summary), 'values:', JSON.stringify(envelope?.summary));
-    if (envelope?.metadata) console.info('[V468 AUDIT] collection-refunds raw.metadata keys:', Object.keys(envelope?.metadata));
-    if (Array.isArray(envelope?.data) && envelope?.data?.length > 0) console.info('[V468 AUDIT] collection-refunds raw.data[0] keys:', Object.keys(envelope?.data?.[0]));
-    console.info('[V468 AUDIT] collection-refunds full raw (truncated):', JSON.stringify(envelope)?.slice(0, 3000));
 
     // Normalize data rows
     const rawData = Array.isArray(envelope?.data) ? envelope?.data : [];
@@ -2965,3 +2960,15 @@ export const fetchDashboardDentrixDailySummary = async (officeId = null) => {
     throw err;
   }
 };
+
+export async function fetchRcmRefundTotals({start,end,officeId}) {
+  const query = new URLSearchParams({startDate:start, endDate:end});
+  if (officeId) query.set('officeId',officeId);
+  const result = await ascendApi.getRefundTotals(query);
+  const values = result?.summary;
+  if (Object.keys(result || {}).length !== 1 || !values || Object.keys(values).length !== 2 ||
+      !Number.isFinite(values.total_refund_amount) || !Number.isFinite(values.patient_refund_amount)) {
+    throw new Error('Refund totals unavailable');
+  }
+  return {summary:{total_refund_amount:values.total_refund_amount, patient_refund_amount:values.patient_refund_amount}};
+}

@@ -1,3 +1,4 @@
+import {canReadRawRegisters} from '../../config/ownerRegister';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { readCompleteAuditEntries, getAuditYearRange } from '../../services/auditReadService';
 import Breadcrumb from '../../components/layout/Breadcrumb';
@@ -794,4 +795,8 @@ const AuditTable = ({ entries, onRowClick }) => (
   </table>
 );
 
-export default TransactionAudit;
+export default function TransactionAuditEntry() {
+  const {userProfile,loading} = useAuth();
+  if (loading) return null;
+  return canReadRawRegisters(userProfile) ? <TransactionAudit/> : <p role="alert">Financial register access restricted.</p>;
+}

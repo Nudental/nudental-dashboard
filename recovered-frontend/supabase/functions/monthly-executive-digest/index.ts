@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 declare const Deno: { env: { get(key: string): string | undefined } };
 
-const APP_URL = "https://nudentalr1699.builtwithrocket.new";
+const APP_URL = "https://nudashboard.com";
 
 const MONTH_NAMES = [
   'January','February','March','April','May','June',

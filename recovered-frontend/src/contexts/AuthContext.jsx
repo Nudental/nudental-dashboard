@@ -1,3 +1,4 @@
+import {useOwnerRegisterProfile} from '../config/ownerRegister';
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { checkTrustedDevice } from '../services/otpAuthService';
@@ -37,15 +38,20 @@ export const AuthProvider = ({ children }) => {
   const [profileLoading, setProfileLoading] = useState(false)
 
   // Profile gate state: 'loading' | 'blocked' | 'must_change_password' | 'ok' | 'otp_required' | null (no session)
-  const [profileGateStatus, setProfileGateStatus] = useState('loading')
+  const [profileGateStatus, commitProfileGateStatus] = useState('loading')
   const [profileGateMessage, setProfileGateMessage] = useState('')
 
-  // V742: Ref that always mirrors the latest committed profileGateStatus.
-  // Used for synchronous reads inside callbacks to avoid stale-closure race conditions.
+  const principal = useRef({ id: null })
+  const renderAccount = principal.current
+  const pendingProfile = useRef(null)
+  const blockedNotice = useRef(null)
+  const otpChallenge = useRef(null)
   const profileGateStatusRef = useRef('loading')
-  useEffect(() => {
-    profileGateStatusRef.current = profileGateStatus
-  }, [profileGateStatus])
+  const setProfileGateStatus = useCallback(status => {
+    if (status !== 'otp_required') otpChallenge.current = null
+    profileGateStatusRef.current = status
+    commitProfileGateStatus(status)
+  }, [])
 
   // OTP gate state
   // otpDeliveryHint: masked email from backend (e.g. "a***@nudental.com")
@@ -54,9 +60,10 @@ export const AuthProvider = ({ children }) => {
   // ─── OTP check after profile gate passes ─────────────────────────────────
   // Calls check-trusted-device. Fail-open: if API unreachable/5xx, allow dashboard.
   // Profile gate remains fail-closed — this only affects OTP.
-  const runOtpCheck = useCallback(async () => {
+  const runOtpCheck = useCallback(async (account = principal.current) => {
     try {
       const result = await checkTrustedDevice();
+      if (principal.current !== account) return;
 
       // trusted:true for any reason (otp_disabled, role_exempt, api_error, or genuine trust)
       if (result?.trusted === true) {
@@ -69,18 +76,31 @@ export const AuthProvider = ({ children }) => {
 
       // trusted:false — OTP required
       setOtpDeliveryHint(result?.delivery_hint || '');
+      otpChallenge.current = {account};
       setProfileGateStatus('otp_required');
     } catch (err) {
+      if (principal.current !== account) return;
       // Unexpected error — fail-open for OTP only
       console.warn('[AuthContext] OTP check unexpected error — failing open (OTP only)', err?.message);
       setProfileGateStatus('ok');
     }
   }, []);
 
+  const blockAccount = useCallback(async (account, message) => {
+    if (principal.current !== account) return null
+    blockedNotice.current = message
+    setUserProfile(null)
+    setProfileGateMessage(message)
+    setProfileGateStatus('blocked')
+    await supabase.auth.signOut({scope: 'local'})
+    return 'blocked'
+  }, [setProfileGateStatus])
+
   // ─── Profile gate fetch ───────────────────────────────────────────────────
   // Fetches user_profiles, evaluates gate, signs out blocked users.
   // If profile gate passes ('ok'), runs OTP check.
-  const fetchProfileAndEvaluateGate = useCallback(async (userId) => {
+  const fetchProfileAndEvaluateGate = useCallback(async (account) => {
+    const userId = account.id
     if (!userId) {
       setProfileGateStatus(null)
       setProfileGateMessage('')
@@ -93,10 +113,12 @@ export const AuthProvider = ({ children }) => {
     // reset to 'loading' and do not re-run the full gate evaluation.
     // This prevents tab-focus events (INITIAL_SESSION re-fire, TOKEN_REFRESHED)
     // from triggering "Verifying account access…" on an already-approved session.
-    if (profileGateStatusRef?.current === 'ok') {
+    if (account !== principal.current || pendingProfile.current === account) return null
+    if (profileGateStatusRef.current === 'ok') {
       return 'ok'
     }
 
+    pendingProfile.current = account
     setProfileLoading(true)
     setProfileGateStatus('loading')
 
@@ -106,34 +128,16 @@ export const AuthProvider = ({ children }) => {
         ?.select(PROFILE_GATE_FIELDS)
         ?.eq('id', userId)
         ?.single()
+      if (principal.current !== account) return null
 
       if (error) {
-        // RLS / network / config error — surface safely, do not bypass
         console.error('[AuthContext] Profile fetch error:', error?.code, error?.message)
-        setProfileGateStatus('blocked')
-        setProfileGateMessage(
-          'Unable to verify your account profile. Please contact your administrator.'
-        )
-        setUserProfile(null)
-        // Sign out local Supabase session only.
-        // IMPORTANT: nu_device_token (HttpOnly cookie from api.nudashboard.com) is NOT cleared here.
-        await supabase?.auth?.signOut({ scope: 'local' })
-        return 'blocked'
+        return await blockAccount(account, 'Unable to verify your account profile. Please contact your administrator.')
       }
 
       const gateResult = evaluateGate(data)
-
       if (gateResult === 'blocked') {
-        // Sign out local Supabase session only — do not leave a blocked user authenticated.
-        // IMPORTANT: nu_device_token (HttpOnly cookie from api.nudashboard.com) is NOT cleared here.
-        await supabase?.auth?.signOut({ scope: 'local' })
-        setUser(null)
-        setUserProfile(null)
-        setProfileGateStatus('blocked')
-        setProfileGateMessage(
-          'Your dashboard account is not active. Please contact your administrator.'
-        )
-        return 'blocked'
+        return await blockAccount(account, 'Your dashboard account is not active. Please contact your administrator.')
       }
 
       // Profile is valid — store it
@@ -148,26 +152,31 @@ export const AuthProvider = ({ children }) => {
       // Profile gate passed ('ok') — now run OTP check
       // Set to 'loading' briefly while OTP check runs
       setProfileGateStatus('loading')
-      await runOtpCheck()
-      return 'ok'
+      await runOtpCheck(account)
+      return principal.current === account ? 'ok' : null
     } catch (err) {
+      if (principal.current !== account) return null
       console.error('[AuthContext] Unexpected profile gate error:', err)
-      setProfileGateStatus('blocked')
-      setProfileGateMessage(
-        'Unable to verify your account profile. Please contact your administrator.'
-      )
-      setUserProfile(null)
-      // Sign out local Supabase session only.
-      // IMPORTANT: nu_device_token (HttpOnly cookie from api.nudashboard.com) is NOT cleared here.
-      await supabase?.auth?.signOut({ scope: 'local' })
-      return 'blocked'
+      return blockAccount(account, 'Unable to verify your account profile. Please contact your administrator.')
     } finally {
-      setProfileLoading(false)
+      if (pendingProfile.current === account) pendingProfile.current = null
+      if (principal.current === account) setProfileLoading(false)
     }
-  }, [runOtpCheck])
+  }, [runOtpCheck, blockAccount])
 
   // ─── Auth state change handler ────────────────────────────────────────────
   const handleAuthStateChange = useCallback((event, session) => {
+    const id = session?.user?.id ?? null
+    if (principal.current.id !== id) {
+      if (id) blockedNotice.current = null
+      principal.current = id ? { id } : { id, signedOutFrom: principal.current }
+      pendingProfile.current = null
+      setUserProfile(null)
+      setProfileLoading(Boolean(id))
+      setProfileGateStatus(id ? 'loading' : null)
+      setProfileGateMessage('')
+      setOtpDeliveryHint('')
+    }
     setUser(session?.user ?? null)
     setLoading(false)
 
@@ -194,7 +203,7 @@ export const AuthProvider = ({ children }) => {
 
       if (isUnconditionalGateEvent) {
         // Full gate evaluation: profile fetch → evaluateGate → OTP check
-        fetchProfileAndEvaluateGate(session?.user?.id)
+        fetchProfileAndEvaluateGate(principal.current)
       } else {
         // INITIAL_SESSION, TOKEN_REFRESHED, USER_UPDATED — and any future events.
         // V742: Use ref for synchronous, race-condition-free gate status check.
@@ -209,33 +218,39 @@ export const AuthProvider = ({ children }) => {
           currentStatus !== 'must_change_password'
         ) {
           // Gate not yet resolved — run full evaluation as a safety fallback
-          fetchProfileAndEvaluateGate(session?.user?.id)
+          fetchProfileAndEvaluateGate(principal.current)
         }
         // else: gate already resolved — skip re-run, preserve state
       }
     } else {
       setUserProfile(null)
       setProfileLoading(false)
-      setProfileGateStatus(null)
-      setProfileGateMessage('')
+      setProfileGateStatus(blockedNotice.current ? 'blocked' : null)
+      setProfileGateMessage(blockedNotice.current || '')
       setOtpDeliveryHint('')
     }
   }, [fetchProfileAndEvaluateGate])
 
   useEffect(() => {
+    let mounted = true
+    let observedAuth = false
+    const { data: { subscription } } = supabase?.auth?.onAuthStateChange((event, session) => {
+      if (!mounted) return
+      observedAuth = true
+      handleAuthStateChange(event, session)
+    })
     supabase?.auth?.getSession()?.then(({ data: { session } }) => {
-      handleAuthStateChange(null, session)
+      if (mounted && !observedAuth) handleAuthStateChange(null, session)
     })?.catch(() => {
+      if (!mounted || observedAuth) return
       setLoading(false)
       setProfileLoading(false)
       setProfileGateStatus(null)
     })
-
-    const { data: { subscription } } = supabase?.auth?.onAuthStateChange(
-      handleAuthStateChange
-    )
-
-    return () => subscription?.unsubscribe()
+    return () => {
+      mounted = false
+      subscription?.unsubscribe()
+    }
   }, [handleAuthStateChange])
 
   // ─── Auth methods ─────────────────────────────────────────────────────────
@@ -263,6 +278,9 @@ export const AuthProvider = ({ children }) => {
   }
 
   const signOut = async () => {
+    const account = renderAccount
+    if (account !== principal.current || account.id !== (user?.id ?? null)) return {superseded: true}
+    blockedNotice.current = null
     try {
       // scope:'local' clears only the local Supabase session (localStorage tokens).
       // IMPORTANT: nu_device_token (HttpOnly cookie set by api.nudashboard.com) is
@@ -270,6 +288,8 @@ export const AuthProvider = ({ children }) => {
       // so the trusted-browser OTP check works correctly on re-login.
       // No document.cookie manipulation. No broad cookie clearing.
       const { error } = await supabase?.auth?.signOut({ scope: 'local' })
+      const latest = principal.current
+      if (latest !== account && (latest.id || latest.signedOutFrom !== account)) return {superseded: true, error}
       if (!error) {
         setUser(null)
         setUserProfile(null)
@@ -285,6 +305,8 @@ export const AuthProvider = ({ children }) => {
   }
 
   const updateProfile = async (updates) => {
+    const account = renderAccount
+    if (principal.current !== account || account.id !== (user?.id ?? null)) return {error: {message: 'Account changed.'}}
     if (!user) return { error: { message: 'No user logged in' } }
     try {
       const { data, error } = await supabase
@@ -293,6 +315,7 @@ export const AuthProvider = ({ children }) => {
         ?.eq('id', user?.id)
         ?.select()
         ?.single()
+      if (account !== principal.current) return {error: {message: 'Account changed.'}}
       if (!error) setUserProfile(data)
       return { data, error }
     } catch (error) {
@@ -303,6 +326,8 @@ export const AuthProvider = ({ children }) => {
   // Called by change-password page after a successful password update
   // to clear must_change_password and advance the gate to 'ok'
   const clearMustChangePassword = async () => {
+    const account = renderAccount
+    if (principal.current !== account || account.id !== (user?.id ?? null)) return {error: {message: 'Account changed.'}}
     if (!user?.id) return { error: { message: 'No user logged in' } }
     try {
       const { data, error } = await supabase
@@ -311,6 +336,7 @@ export const AuthProvider = ({ children }) => {
         ?.eq('id', user?.id)
         ?.select(PROFILE_GATE_FIELDS)
         ?.single()
+      if (account !== principal.current) return { error: { message: 'Account changed.' } }
       if (error) {
         console.error('[AuthContext] clearMustChangePassword error:', error?.message)
         return { error }
@@ -318,7 +344,8 @@ export const AuthProvider = ({ children }) => {
       setUserProfile(data)
       // After clearing must_change_password, run OTP check before advancing to dashboard
       setProfileGateStatus('loading')
-      await runOtpCheck()
+      await runOtpCheck(account)
+      if (account !== principal.current) return {error: {message: 'Account changed.'}}
       return { data }
     } catch (err) {
       return { error: { message: 'Network error. Please try again.' } }
@@ -327,14 +354,20 @@ export const AuthProvider = ({ children }) => {
 
   // Called by OTP challenge screen after successful verification (or fail-open)
   // Advances gate from 'otp_required' to 'ok'
+  const challenge = otpChallenge.current
   const advanceOtpGate = useCallback(() => {
+    if (!challenge || challenge !== otpChallenge.current || challenge.account !== principal.current
+        || profileGateStatusRef.current !== 'otp_required') return false
     setProfileGateStatus('ok')
     setOtpDeliveryHint('')
-  }, [])
+    return true
+  }, [challenge, setProfileGateStatus])
 
+  const currentProfile = userProfile?.id === user?.id ? userProfile : null
+  const registerProfile = useOwnerRegisterProfile(currentProfile,user,loading || profileLoading || profileGateStatus !== "ok");
   const value = {
     user,
-    userProfile,
+    userProfile: registerProfile,
     loading,
     profileLoading,
     // Gate

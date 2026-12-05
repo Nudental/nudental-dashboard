@@ -198,8 +198,7 @@ const OtpChallenge = () => {
 
       if (result?.verified === true) {
         // Success — advance gate and go to dashboard ONLY on verified === true
-        advanceOtpGate();
-        navigate('/', { replace: true });
+        if (advanceOtpGate()) navigate('/', { replace: true });
         return;
       }
 
@@ -238,16 +237,14 @@ const OtpChallenge = () => {
 
       // otp_disabled — proceed to dashboard (fail-open for OTP send only)
       if (result?.reason === 'otp_disabled') {
-        advanceOtpGate();
-        navigate('/', { replace: true });
+        if (advanceOtpGate()) navigate('/', { replace: true });
         return;
       }
 
       // api_error fail-open for send (not verify)
       if (result?._failOpen) {
         console.warn('[OtpChallenge] send-login-otp fail-open — allowing dashboard (OTP only)');
-        advanceOtpGate();
-        navigate('/', { replace: true });
+        if (advanceOtpGate()) navigate('/', { replace: true });
         return;
       }
 

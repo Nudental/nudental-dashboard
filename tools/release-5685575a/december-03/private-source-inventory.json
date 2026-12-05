@@ -1,0 +1,5 @@
+{
+  "edge_archive_sha256": "d8ca0d4f951e292cb869d6356a953f278065afca15860b4304863d98cc3bd171",
+  "files": 10,
+  "purpose": "Exact edge function sources for private use on the workstation. The public branch applies only the reviewed link changes to public maintenance sources."
+}
