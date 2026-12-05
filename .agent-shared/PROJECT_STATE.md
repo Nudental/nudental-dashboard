@@ -137,3 +137,13 @@ Source: owner's `nu-holding-marketing` AGENTS.md/CLAUDE.md/GEMINI.md and local N
 | VERIFIED | Codex, Claude Code and Antigravity each fetched/acknowledged merged main `e68cae8` and its matching tree | Acknowledgement is commit-specific; subsequent revisions need new cross-checks. See the post-merge checkpoint above |
 
 - **VERIFIED — change log:** Record every completed task or schema change in [CHANGELOG_AGENTS.md](CHANGELOG_AGENTS.md), including timestamp, agent, branch/PR, affected files/systems, verification, and unresolved limits. Update this state and recovery manifest in the same PR when their facts change.
+
+## Permanent peer audit service
+
+- **VERIFIED 2026-12-04** — The [agent audit implementation](../agent-audit/README.md) uses the Executive Overview net production and collection calculations and publishes only fixed four-office, fixed-period aggregates. The private source check returned current source dates and withheld thin activity. No dashboard application key is used.
+- **VERIFIED** — Isolated tests covered server-derived identity, independent revocation, the scoped publisher, stale snapshots, private inbox and a SQLite Durable Object round trip. **ASSUMED** — Screen-level parity and native access for each peer require independent verification. See the dated results below.
+
+- **VERIFIED 2026-12-04** — The independent agent Worker was deployed from `56001cd`. The outbound publisher timer was active and a native Codex MCP connection read an actual monthly report and sent independent requests to its two peers. Dashboard homepage and API health returned 200. Claude and Antigravity native production acknowledgements were still pending at that check.
+
+- **VERIFIED 2026-12-04** — The permanent endpoint is `https://agents.nudashboard.com/mcp`. Cloudflare deployment `43905176-cafd-42e1-a520-115f56935e04` runs code from `3e7426250fe5765cab48292dd882cb941030fe81`. Claude independently compared the deployed Worker with its own build and passed the gateway, OAuth and Worker persistence suites. OAuth discovery succeeded at the public endpoint. The private publisher completed a scheduled update and native Codex read the November four-office result. One office was suppressed under the reporting threshold. Two review requests were saved and attributed to Codex.
+- **VERIFIED 2026-12-04** — Claude Desktop detected OAuth and accepted the registered public client ID in its setup form. Antigravity has its own desktop adapter installed. At this check, owner consent for Claude and Antigravity's fetch approval were pending, and neither peer had returned a native live receipt.

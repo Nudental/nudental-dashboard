@@ -1,0 +1,2 @@
+export const scopes=['dashboard:aggregate','agent:inbox','agent:message','agent:identity'];
+export const accessScope={whoami:'agent:identity',report:'dashboard:aggregate',freshness:'dashboard:aggregate',inbox:'agent:inbox',message:'agent:message'};

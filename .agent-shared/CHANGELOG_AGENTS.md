@@ -52,3 +52,19 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 - Verification: all 1,675 source blobs matched Git; both encrypted destination copies were fully read, decrypted, payload-checked and independently reconstructed with Git fsck passing. Shared audit and whitespace checks run before this documentation push. Spaces ACLs were owner-only with anonymous HTTP 403; password remained separate.
 - Corrections during preparation: disabled Windows archive line-ending conversion; fetched full history after the shallow bundle failed an isolated restore. The preliminary NAS directory is clearly marked incomplete; the corrected verified directory is authoritative. Existing backups were preserved.
 - Effects/limits: new backup files and this documentation only. No production deployment, data export, collector execution, schema change, credential rotation or service restart. Existing recovery gaps remain open.
+
+## 2026-12-04T22:31:00-05:00 — Codex — permanent peer audit candidate
+
+- Branch `codex/permanent-agent-audit`, based on `22fdcb7`. Claude and Antigravity independently reviewed client enrollment and aggregate boundaries. The candidate adds a dedicated Worker, SQLite Durable Object inbox, private aggregate publisher and scoped desktop adapter. Local synthetic and Worker runtime checks passed. Source verification ran privately. Deployment and native client receipts are tracked separately. No change to dashboard access rules or its legacy key.
+
+## 2026-12-04T22:46:00-05:00 — Codex — dedicated gateway and native OAuth enrollment
+
+- [PR #7](https://github.com/Nudental/nudental-dashboard/pull/7). Deployed the isolated gateway from the reviewed initial candidate, enabled its outbound projection and verified native Codex identity, read access and two attributed requests. Claude independently reviewed the initial revision and ran its tests. Antigravity review and two native receipts are still pending. Added a dedicated Claude PKCE consent, short access tokens, refresh, one-use owner enrollment and anonymized counts of rejected authentication. The bundled Worker passed isolated enrollment, refresh, scoped reads, inbox persistence and single-use enforcement. No legacy-key rotation or deployment of PR #6.
+
+## 2026-12-04T22:53:15-05:00 — Codex — deployment verification on codex/permanent-agent-audit (PR #7)
+
+- Recorded the deployed application commit and Cloudflare version in the project state. Claude independently verified the deployed code and tests. Codex re-read the live snapshot using its own client. At this check, both peer replies and any independent off-site inbox restore remained outstanding.
+
+## 2026-12-04T23:12:25-05:00 — Codex — Claude consent form compatibility on codex/permanent-agent-audit (PR #7)
+
+- Reproduced a failed enrollment with a synthetic account in Chrome. The consent page's prior referrer policy suppressed the origin required by the gateway. A fresh browser-bound form now preserves the origin, limits redirects to the registered Claude callback, and accepts bounded forms when a content length is unavailable. Added regression checks. A loopback-only HTTPS test reached the callback in Chrome. Production enrollment still requires the owner's approval in Claude.

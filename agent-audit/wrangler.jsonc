@@ -1,0 +1,13 @@
+{
+  "name": "nu-dashboard-agent-audit",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "routes": [{ "pattern": "agents.nudashboard.com", "custom_domain": true }],
+  "durable_objects": { "bindings": [{ "name": "INBOX", "class_name": "AgentInbox" }] },
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "a5a40a1fb514476db9ce96ea77f50901" }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentInbox"] }]
+}
