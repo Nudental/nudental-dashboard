@@ -160,7 +160,13 @@ payload during the separately scoped release-readiness work.
 
 ## Connection and release gates
 
-The later [item-2 assessment](../.agent-shared/CONNECTION_CONTINUITY.md) confirms
+The later [session compatibility candidate](SESSION-COMPATIBILITY.md) is a
+separate prepared layer for the human/report/inline and MCP gaps described
+below. Use `--include-session` to prepare and test its seven-file package as
+well as this original reader-only candidate. Neither is deployed or approved
+for rotation; legacy-only caller closure and agent-specific review remain open.
+
+The original [item-2 assessment](../.agent-shared/CONNECTION_CONTINUITY.md) confirmed
 that five representative human reads, the separate report-export entry guard
 and its internal reads still fail under a simulated key change. Additional
 legacy-token/stream/Amazon guards and a pre-existing MCP proxy protocol gap
