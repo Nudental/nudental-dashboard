@@ -142,3 +142,5 @@ Source: owner's `nu-holding-marketing` AGENTS.md/CLAUDE.md/GEMINI.md and local N
 
 - **VERIFIED 2026-12-04** — The [agent audit implementation](../agent-audit/README.md) uses the Executive Overview net production and collection calculations and publishes only fixed four-office, fixed-period aggregates. The private source check returned current source dates and withheld thin activity. No dashboard application key is used.
 - **VERIFIED** — Isolated tests covered server-derived identity, independent revocation, the scoped publisher, stale snapshots, private inbox and a SQLite Durable Object round trip. **ASSUMED** — Permanent enrollment, production parity and all three native client receipts require individual verification.
+
+- **VERIFIED 2026-12-04** — The independent agent Worker was deployed from `56001cd`. The outbound publisher timer was active and a native Codex MCP connection read an actual monthly report and sent independent requests to its two peers. Dashboard homepage and API health returned 200. Claude and Antigravity native production acknowledgements were still pending at that check.

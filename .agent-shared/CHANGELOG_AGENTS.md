@@ -56,3 +56,7 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 ## 2026-12-04T22:31:00-05:00 — Codex — permanent peer audit candidate
 
 - Branch `codex/permanent-agent-audit`, based on `22fdcb7`. Claude and Antigravity independently reviewed client enrollment and aggregate boundaries. The candidate adds a dedicated Worker, SQLite Durable Object inbox, private aggregate publisher and scoped desktop adapter. Local synthetic and Worker runtime checks passed. Source verification ran privately. Deployment and native client receipts are tracked separately. No change to dashboard access rules or its legacy key.
+
+## 2026-12-04T22:46:00-05:00 — Codex — dedicated gateway and native OAuth enrollment
+
+- [PR #7](https://github.com/Nudental/nudental-dashboard/pull/7). Deployed the isolated gateway from the reviewed initial candidate, enabled its outbound projection and verified native Codex identity, read access and two attributed requests. Claude independently reviewed the initial revision and ran its tests. Antigravity review and two native receipts are still pending. Added a dedicated Claude PKCE consent, short access tokens, refresh, one-use owner enrollment and anonymized counts of rejected authentication. The bundled Worker passed isolated enrollment, refresh, scoped reads, inbox persistence and single-use enforcement. No legacy-key rotation or deployment of PR #6.

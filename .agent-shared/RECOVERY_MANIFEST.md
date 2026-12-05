@@ -97,3 +97,5 @@ Current official instructions: [Supabase restoration](https://supabase.com/docs/
 ## Agent audit service candidate
 
 - **VERIFIED** — [The service recovery instructions](../agent-audit/README.md) cover the dedicated Worker and inbox binding, independent machine registrations and outbound aggregate publisher. Existing dashboard backups predate this service. No cloud recovery or external backup of its inbox has been verified.
+
+- **VERIFIED** — The private peer service uses a dedicated Worker, Durable Object and private host-side publisher configurations outside the dashboard backup. The OAuth enrollment candidate adds a separate credential namespace. Keep grant and revocation recovery material private. Existing-core archive coverage does not include the new resources.

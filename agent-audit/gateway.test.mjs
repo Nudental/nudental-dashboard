@@ -6,9 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import {generateKeyPair,SignJWT} from 'jose';
 import {gateway,agents} from './gateway.mjs';
-import {managedOAuth} from './oauth.mjs';
 
 test('three independent MCP clients, fixed financial projection, durable peer messages and revocation',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'audit-test-'));
@@ -80,14 +78,4 @@ test('three independent MCP clients, fixed financial projection, durable peer me
   assert.equal((await call('codex','whoami')).status,200);
   fixture.generated=new Date(now-46*60000).toISOString();writeFileSync(config.reportFile,JSON.stringify(fixture));
   assert.equal((await call('codex','report',{period:'last_complete_month'})).status,503);
-});
-
-test('OAuth accepts only the pinned subject, resource, client, and access-token type',async()=>{
-  const {publicKey,privateKey}=await generateKeyPair('RS256');
-  const config={issuer:'https://as.example.test',resource:'https://app.example.test/mcp',jwks:'https://as.example.test/keys',subject:'approved-agent',clientId:'claude-integration'};
-  const provider=managedOAuth(config,publicKey);
-  const sign=(fields={},typ='at+jwt')=>new SignJWT({client_id:config.clientId,scope:'dashboard:aggregate',...fields}).setProtectedHeader({alg:'RS256',typ}).setIssuer(config.issuer).setAudience(fields.aud??config.resource).setSubject(fields.sub??config.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
-  assert.equal((await provider.verify(await sign())).actor,'claude-code');
-  for(const fields of [{client_id:'other'},{sub:'other'},{aud:'https://other.example.test'}])await assert.rejects(async()=>provider.verify(await sign(fields)));
-  await assert.rejects(async()=>provider.verify(await sign({},'JWT')));
 });

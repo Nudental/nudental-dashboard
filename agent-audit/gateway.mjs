@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { managedOAuth, scopes, accessScope } from './oauth.mjs';
+import { scopes, accessScope } from './oauth.mjs';
 
 export const agents = ['codex', 'claude-code', 'antigravity'];
 const offices = ['Barnegat', 'Brick', 'Eatontown', 'Staten Island'];
@@ -58,17 +58,17 @@ function selectReport(doc, period, now){
   return {...meta,...projection,digest:hash(JSON.stringify(projection))};
 }
 
-export function gateway({db, readGrants, readReport, writeReport, publisherHash, hostname, oauth, clock=Date.now}){
-  const provider=managedOAuth(oauth);
+export function gateway({db, readGrants, readReport, writeReport, publisherHash, hostname, authorizationServer:provider, clock=Date.now}){
   db.exec(`
     CREATE TABLE IF NOT EXISTS message(id INTEGER PRIMARY KEY,sender TEXT NOT NULL,recipient TEXT NOT NULL,
       kind TEXT NOT NULL,subject TEXT NOT NULL,reference TEXT,parent INTEGER,request_id TEXT NOT NULL,created TEXT NOT NULL,
       UNIQUE(sender,request_id));
     CREATE INDEX IF NOT EXISTS inbox_lookup ON message(recipient,id);
-    CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,agent TEXT NOT NULL,action TEXT NOT NULL,status INTEGER NOT NULL,created TEXT NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,agent TEXT NOT NULL,action TEXT NOT NULL,status INTEGER NOT NULL,created TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS rejected_auth(minute TEXT PRIMARY KEY,attempts INTEGER NOT NULL);`);
   const iso=()=>new Date(clock()).toISOString();
   async function identify(authorization){
-    if(provider && /^Bearer [\w.-]{20,8192}$/.test(authorization||'') && authorization.includes('.')){
+    if(provider && /^Bearer [^\s]{20,8192}$/.test(authorization||'') && !/^Bearer [-_A-Za-z0-9]{43}$/.test(authorization)){
       try{return await provider.verify(authorization.slice(7));}
       catch{throw fail(401,'Invalid OAuth access token');}
     }
@@ -153,7 +153,10 @@ export function gateway({db, readGrants, readReport, writeReport, publisherHash,
       if(action==='report'||action==='freshness')value=selectReport(readReport(),args.period,clock());
       return reply({content:[{type:'text',text:JSON.stringify(value)}]});
     }catch(err){return finish(err.status||503,{error:err.status?err.message:'Service unavailable'},err.status===401?{'www-authenticate':provider?'Bearer resource_metadata="https://'+hostname+'/.well-known/oauth-protected-resource/mcp"':'Bearer realm="Nu Dashboard agents"'}:{});}
-    finally{if(actor)db.prepare('INSERT INTO audit(agent,action,status,created) VALUES(?,?,?,?)').run(actor,action,status,iso());}
+    finally{
+      if(actor)db.prepare('INSERT INTO audit(agent,action,status,created) VALUES(?,?,?,?)').run(actor,action,status,iso());
+      else if(status===401)db.prepare('INSERT INTO rejected_auth VALUES(?,1) ON CONFLICT(minute) DO UPDATE SET attempts=attempts+1').run(iso().slice(0,16));
+    }
   };
 }
 
