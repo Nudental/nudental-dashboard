@@ -94,8 +94,8 @@ Current official instructions: [Supabase restoration](https://supabase.com/docs/
 - **VERIFIED — preliminary-copy boundary:** The sibling NAS directory `merged-main-e68cae8` is explicitly marked `INCOMPLETE-DO-NOT-RESTORE.txt`; its initial shallow-history bundle failed restoration. Use only `merged-main-e68cae8-final` and the verified receipt. The corrected bundle was created after fetching complete history.
 - **VERIFIED — limits:** No new database export, cloud configuration backup, migration or deployment. Existing data/service packages, shared-service exclusions, credential gaps and untested full-application recovery remain unchanged. Unrelated branches/tags and GitHub discussions/settings are not included in the main-reachable bundle.
 
-## Agent audit service candidate
+## Live agent audit service
 
 - **VERIFIED** — [The service recovery instructions](../agent-audit/README.md) cover the dedicated Worker and inbox binding, independent machine registrations and outbound aggregate publisher. Existing dashboard backups predate this service. No cloud recovery or external backup of its inbox has been verified.
 
-- **VERIFIED** — The private peer service uses a dedicated Worker, Durable Object and private host-side publisher configurations outside the dashboard backup. The OAuth enrollment candidate adds a separate credential namespace. Keep grant and revocation recovery material private. Existing-core archive coverage does not include the new resources.
+- **VERIFIED** — The private peer service uses a dedicated Worker, Durable Object and private host-side publisher configurations outside the dashboard backup. The deployed Claude OAuth provider uses a dedicated private KV namespace. The production code revision and Cloudflare deployment ID are recorded in [PROJECT_STATE.md](PROJECT_STATE.md). Keep grant and revocation recovery material private. Existing-core archive coverage does not include the new resources.
