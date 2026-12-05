@@ -1,7 +1,10 @@
+import OfficeMonthlyReport from '../OfficeMonthlyReport';
+import { managerReportRoute } from '../../config/managerReportRoute';
 import React, { useState, useEffect } from 'react';
-import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { followupAfterSignIn } from '../../pages/patient-follow-up/destination';
 import Header from './Header';
+import { clinicalRoute } from '../../config/clinicalAccess';
 import Sidebar from './Sidebar';
 import OfflineBanner from '../ui/OfflineBanner';
 import MobileQuickActionMenu from '../ui/MobileQuickActionMenu';
@@ -240,6 +243,11 @@ const MainLayout = () => {
     );
   }
 
+  const clinicalPage = userProfile?.role === 'regional_clinical_manager'
+    ? clinicalRoute(location.pathname) : 'open';
+  if (clinicalPage === 'scorecard') return <Navigate replace to="/my-office-scorecard" />;
+  const financialRoute = managerReportRoute(userProfile?.role, location.pathname);
+  if (financialRoute === 'scorecard') return <Navigate replace to="/my-office-scorecard" />;
   // ─── Gate: ok — normal layout ───────────────────────────────────────────
   return (
     <div className="min-h-screen bg-background">
@@ -274,7 +282,11 @@ const MainLayout = () => {
           className="lg:ml-[var(--dashboard-sidebar-width)]"
           style={{ '--dashboard-sidebar-width': `${sidebarWidth}px` }}
         >
-          <Outlet />
+          {financialRoute?.title ? (
+            <OfficeMonthlyReport key={userProfile.id + '/' + financialRoute.title} profile={userProfile} title={financialRoute.title} />
+          ) : clinicalPage === 'restricted' || financialRoute === 'restricted' ? (
+            <section className="p-6"><h1>Access denied</h1><p>This page requires a different reporting permission.</p></section>
+          ) : <Outlet />}
         </div>
       </main>
 

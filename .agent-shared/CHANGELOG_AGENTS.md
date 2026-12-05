@@ -54,3 +54,4 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 - Effects/limits: new backup files and this documentation only. No production deployment, data export, collector execution, schema change, credential rotation or service restart. Existing recovery gaps remain open.
 
 - 2026-12-05 | Codex | codex/release-5685575a | Reconstructed the source and offline build/test handoff for Claude. The hosted QA route gates have their own branch. Production is on hold.
+- 2026-12-05 | Codex | codex/release-5685575a-qa | Isolated the two hosted QA navigation rules and their supporting modules for Claude's test build.
