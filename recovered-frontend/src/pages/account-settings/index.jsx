@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Breadcrumb from '../../components/layout/Breadcrumb';
 import Icon from '../../components/AppIcon';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import { useAuth } from '../../contexts/AuthContext';
-import { supabase } from '../../lib/supabase';
 import NotificationPreferences from './components/NotificationPreferences';
 import DangerZone from './components/DangerZone';
 import useHomeNavigation from '../../hooks/useHomeNavigation';
@@ -13,7 +12,25 @@ import useHomeNavigation from '../../hooks/useHomeNavigation';
 const NOTIF_STORAGE_KEY = 'nu_dental_notif_prefs';
 
 const AccountSettings = () => {
-  const { user, userProfile, updateProfile, signOut, loading } = useAuth();
+  const { user, userProfile, updateProfile, signOut, loading, captureAuthBinding, updatePasswordBound } = useAuth();
+  // Account and sign-in session the password form was opened with.
+  const passwordBinding = useRef(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    passwordBinding.current = null;
+    if (!user?.id) return undefined;
+    captureAuthBinding?.()?.then((binding) => {
+      if (live) passwordBinding.current = binding;
+    });
+    return () => { live = false; passwordBinding.current = null; };
+  }, [user?.id]);
   const navigate = useNavigate();
   const goHome = useHomeNavigation();
 
@@ -122,7 +139,13 @@ const AccountSettings = () => {
     setPasswordError('');
     setPasswordSuccess(false);
     try {
-      const { error } = await supabase?.auth?.updateUser({ password: newPassword });
+      const binding = passwordBinding.current;
+      if (!binding || binding.userId !== user?.id) {
+        setPasswordError('Your sign-in changed before this was sent. Nothing was changed. Reload the page and try again.');
+        return;
+      }
+      const { error } = await updatePasswordBound(binding, newPassword);
+      if (!mountedRef.current) return;
       if (error) {
         setPasswordError(error?.message || 'Failed to update password');
       } else {

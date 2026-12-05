@@ -1,0 +1,24 @@
+ok 1 - change-password: normal update sends PUT and profile PATCH with the opening session only
+ok 2 - change-password: shared client switched to another account before submit sends nothing
+ok 3 - change-password: switch while PUT is in flight keeps PUT on A and discards the result
+ok 4 - change-password: switch immediately after verification cannot redirect the PUT or the PATCH
+ok 5 - change-password: refreshed token of the same sign-in session is accepted and used
+ok 6 - change-password: same user in a different sign-in session is refused
+ok 7 - account-settings: normal update uses the opening session
+ok 8 - account-settings: switch before submit sends nothing
+ok 9 - account-settings: server errors such as reauthentication_needed and weak_password pass through
+ok 10 - reset-password: recovery session updates its own account
+ok 11 - reset-password: a later sign-in in another tab is never adopted; nothing is sent
+ok 12 - reset-password forced: clears the flag with the same session and does not re-run the gate
+ok 13 - provider: nonce passes through, old bindings are rejected after sign-out and same-user re-login
+ok 14 - isolated email recovery page and shared client module are byte-identical to the 5685575a baseline
+ok 15 - no in-app password form calls the shared auth.updateUser
+ok 16 - control: pinned auth-js updateUser sends whichever session the shared client holds at dispatch
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import Icon from '../../components/AppIcon';
@@ -7,7 +7,10 @@ import { useAuth } from '../../contexts/AuthContext';
 
 const ChangePassword = () => {
   const navigate = useNavigate();
-  const { user, profileGateStatus, clearMustChangePassword } = useAuth();
+  const { user, profileGateStatus, clearMustChangePassword, captureAuthBinding, updatePasswordBound } = useAuth();
+  // Account and sign-in session this form was opened with; every request uses it.
+  const bindingRef = useRef(null);
+  const mountedRef = useRef(true);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [hasSession, setHasSession] = useState(false);
 
@@ -30,6 +33,21 @@ const ChangePassword = () => {
     });
     return () => { mounted = false; };
   }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    bindingRef.current = null;
+    if (!user?.id) return undefined;
+    captureAuthBinding?.()?.then((binding) => {
+      if (live) bindingRef.current = binding;
+    });
+    return () => { live = false; bindingRef.current = null; };
+  }, [user?.id]);
 
   // Countdown redirect after success
   useEffect(() => {
@@ -58,22 +76,30 @@ const ChangePassword = () => {
     setError('');
     setLoading(true);
     try {
-      // Step 1: Update the Supabase Auth password
-      const { error: updateError } = await supabase?.auth?.updateUser({ password: newPassword });
-      if (updateError) {
-        setError('Unable to update password. Please try again or contact your administrator.');
-        setLoading(false);
+      const binding = bindingRef.current;
+      if (!binding || binding.userId !== user?.id) {
+        setError('Your sign-in changed before this was sent. Nothing was changed. Reload the page and try again.');
         return;
       }
 
-      // Step 2: Clear must_change_password in user_profiles
+      // Step 1: Update the Supabase Auth password with the bound session
+      const { error: updateError } = await updatePasswordBound(binding, newPassword);
+      if (!mountedRef.current) return;
+      if (updateError) {
+        setError(String(updateError?.code || '').startsWith('account_changed')
+          ? updateError?.message
+          : 'Unable to update password. Please try again or contact your administrator.');
+        return;
+      }
+
+      // Step 2: Clear must_change_password in user_profiles for the same session
       // Only proceed to dashboard if this succeeds
-      const { error: profileError } = await clearMustChangePassword();
+      const { error: profileError } = await clearMustChangePassword(binding);
+      if (!mountedRef.current) return;
       if (profileError) {
-        setError(
-          'Password was updated but we could not update your profile. Please contact your administrator.'
-        );
-        setLoading(false);
+        setError(String(profileError?.code || '').startsWith('account_changed')
+          ? profileError?.message
+          : 'Password was updated but we could not update your profile. Please contact your administrator.');
         return;
       }
 

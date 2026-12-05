@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { supabase } from '../../../lib/supabase';
+import { useAuth } from '../../../contexts/AuthContext';
 import Icon from '../../../components/AppIcon';
 import PasswordStrengthIndicator, { requirements } from './PasswordStrengthIndicator';
 
-const ResetPasswordForm = ({ onSuccess }) => {
+const ResetPasswordForm = ({ onSuccess, binding }) => {
+  const { updatePasswordBound } = useAuth();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -27,11 +28,15 @@ const ResetPasswordForm = ({ onSuccess }) => {
     setError('');
     setLoading(true);
     try {
-      const { error: updateError } = await supabase?.auth?.updateUser({ password });
+      if (!binding) {
+        setError('Your reset session is not ready or has changed. Nothing was changed. Reload the page and try again.');
+        return;
+      }
+      const { error: updateError } = await updatePasswordBound(binding, password);
       if (updateError) {
         setError(updateError?.message || 'Failed to update password. Please try again.');
       } else {
-        onSuccess();
+        await onSuccess(binding);
       }
     } catch (err) {
       setError('Network error. Please check your connection and try again.');
