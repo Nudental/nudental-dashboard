@@ -25,14 +25,19 @@ test('Claude enrollment needs owner proof and S256, refreshes its own grant, and
   async function begin(){
     const r=await fetch('/authorize?'+q);
     assert.equal(r.status,200);
+    assert.equal(r.headers.get('referrer-policy'),'strict-origin');
+    assert.ok(r.headers.get('content-security-policy').includes("form-action 'self' "+callback+";"));
     const cookie=r.headers.get('set-cookie').split(';')[0],handle=(await r.text()).match(/name="handle" type="hidden" value="([^"]+)"/)[1];
     return {cookie,handle};
   }
   async function approve({cookie,handle},secret){
     const body=new URLSearchParams({proof:secret,handle,decision:'approve'}).toString();
-    return fetch('/authorize',{method:'POST',headers:{cookie,origin,'content-type':'application/x-www-form-urlencoded','content-length':String(body.length)},body});
+    return fetch('/authorize',{method:'POST',headers:{cookie,origin,'content-type':'application/x-www-form-urlencoded'},body});
   }
   const tx=await begin();
+  const formHeaders={'content-type':'application/x-www-form-urlencoded',origin,cookie:tx.cookie};
+  assert.equal((await fetch('/authorize',{method:'POST',headers:{...formHeaders,origin:'null'},body:'decision=approve'})).status,403);
+  assert.equal((await fetch('/authorize',{method:'POST',headers:formHeaders,body:'x'.repeat(4097)})).status,400);
   assert.equal((await approve(tx,randomBytes(32).toString('base64url'))).status,403);
   const allowed=await approve(tx,proof);
   assert.equal(allowed.status,302);

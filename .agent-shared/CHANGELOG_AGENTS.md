@@ -64,3 +64,7 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 ## 2026-12-04T22:53:15-05:00 — Codex — deployment verification on codex/permanent-agent-audit (PR #7)
 
 - Recorded the deployed application commit and Cloudflare version in the project state. Claude independently verified the deployed code and tests. Codex re-read the live snapshot using its own client. At this check, both peer replies and any independent off-site inbox restore remained outstanding.
+
+## 2026-12-04T23:12:25-05:00 — Codex — Claude consent form compatibility on codex/permanent-agent-audit (PR #7)
+
+- Reproduced a failed enrollment with a synthetic account in Chrome. The consent page's prior referrer policy suppressed the origin required by the gateway. A fresh browser-bound form now preserves the origin, limits redirects to the registered Claude callback, and accepts bounded forms when a content length is unavailable. Added regression checks. A loopback-only HTTPS test reached the callback in Chrome. Production enrollment still requires the owner's approval in Claude.

@@ -13,7 +13,23 @@ export const authority=new OAuthAuthorizationServer({
 });
 
 const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const reject=(status=400)=>new Response('Enrollment unavailable or request invalid.',{status,headers:{'Cache-Control':'no-store'}});
+const reject=(status=400)=>new Response('Enrollment could not be completed. Return to the connector in Claude and start Connect again. Each approval page is valid for 10 minutes.',{status,headers:{'Cache-Control':'no-store'}});
+async function readConsentForm(req){
+  const limit=4096, declared=req.headers.get('content-length');
+  if(req.headers.get('content-type')?.split(';')[0]!=='application/x-www-form-urlencoded' ||
+     (declared!==null && (!/^\d{1,4}$/.test(declared) || Number(declared)>limit)) || !req.body)return null;
+  const reader=req.body.getReader(),decoder=new TextDecoder();
+  let length=0,text='';
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)return new URLSearchParams(text+decoder.decode());
+      length+=value.byteLength;
+      if(length>limit){await reader.cancel();return null;}
+      text+=decoder.decode(value,{stream:true});
+    }
+  }finally{reader.releaseLock();}
+}
 function bound(request,client){
   return client && request.clientId===client && request.redirectUri===callback && request.resource===resource &&
     request.responseType==='code' && request.codeChallengeMethod==='S256' && /^[A-Za-z0-9_-]{43}$/.test(request.codeChallenge||'') &&
@@ -45,23 +61,23 @@ export async function enrollment(req,env,ctx){
       const transaction=await api.beginConsent(parsed);
       transaction.headers.set('Content-Type','text/html; charset=utf-8');
       transaction.headers.set('Cache-Control','no-store');
-      transaction.headers.set('Referrer-Policy','no-referrer');
-      transaction.headers.set('Content-Security-Policy',"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+      transaction.headers.set('Referrer-Policy','strict-origin');
+      transaction.headers.set('Content-Security-Policy',`default-src 'none'; form-action 'self' ${callback}; frame-ancestors 'none'; base-uri 'none'`);
       const labels={ 'dashboard:aggregate':'Read the four-office aggregate reports and source dates',
         'agent:inbox':'Read Claude’s private inbox','agent:message':'Send structured messages to the other two agents',
         'agent:identity':'Check Claude’s machine identity','offline_access':'Refresh access while the connector is active' };
       const items=parsed.scope.map(s=>'<li>'+escapeHtml(labels[s])+'</li>').join('');
       return new Response('<!doctype html><meta charset=utf-8><title>Connect Claude to Nu Dashboard</title>'+
         '<h1>Connect Claude to Nu Dashboard</h1><p>This grants the Claude connector access through <strong>claude.ai</strong>.</p><ul>'+items+
-        '</ul><p>Enter the single-use enrollment credential provided on your workstation.</p>'+
+        '</ul><p>Enter the single-use enrollment credential provided on your workstation. This approval page is valid for 10 minutes.</p>'+
         '<form method="post" action="/authorize"><input name="handle" type="hidden" value="'+escapeHtml(transaction.handle)+'">'+
         '<label>Enrollment credential <input name="proof" type="password" autocomplete="off" maxlength="64"></label> '+
         '<button name="decision" value="approve">Connect Claude</button> <button name="decision" value="deny">Decline</button></form>',{headers:transaction.headers});
     }
     if(req.method!=='POST'||req.headers.get('origin')!==issuer)return reject(403);
-    if(req.headers.get('content-type')?.split(';')[0]!=='application/x-www-form-urlencoded' ||
-        !/^\d{1,4}$/.test(req.headers.get('content-length')||'') || Number(req.headers.get('content-length'))>4096)return reject(400);
-    const form=new URLSearchParams(await req.text()),handle=form.get('handle');
+    const form=await readConsentForm(req);
+    if(!form)return reject();
+    const handle=form.get('handle');
     if(!handle || handle.length>1024)return reject();
     if(form.get('decision')==='deny'){
       const denial=await api.denyConsent(req,handle);return new Response(null,{status:302,headers:denial.headers});
