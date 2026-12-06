@@ -93,10 +93,12 @@ const stubPlugin = {
   name: 'pw-stubs',
   setup(build) {
     const map = [
-      [/lib\/supabase$/, 'supabase.js'],
+      [/(lib\/|^\.\/)supabase(\.js)?$/, 'supabase.js'],
       [/services\/otpAuthService$/, 'otpAuthService.js'],
       [/config\/ownerRegister$/, 'ownerRegister.js'],
-      [/components\/AppIcon$/, 'AppIcon.jsx'],
+      [/(^|\/)AppIcon$/, 'AppIcon.jsx'],
+      [/^idb-keyval$/, 'idb-keyval.js'],
+      [/^lucide-react$/, 'lucide-react.js'],
       [/layout\/Breadcrumb$/, 'Breadcrumb.jsx'],
       [/ui\/Button$/, 'Button.jsx'],
       [/ui\/Input$/, 'Input.jsx'],

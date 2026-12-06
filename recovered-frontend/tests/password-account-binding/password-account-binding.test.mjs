@@ -101,8 +101,27 @@ test('change-password: normal update sends PUT and profile PATCH with the openin
   assert.deepEqual(w[0].body, { password: PASSWORD });
   assert.match(w[1].search, new RegExp(`id=eq\\.${USER_A}`));
   assert.equal(h.profiles.get(USER_A).must_change_password, false);
-  assert.ok(h.otpChecks > otpBefore, 'gate re-runs OTP check after clearing the flag');
-  assert.match(text(v.container), /Password Updated|successfully|Redirecting/i);
+  assert.match(text(v.container), /Password Updated/);
+  assert.equal(h.otpChecks, otpBefore, 'confirmation is shown before the OTP check');
+  const go = [...v.container.querySelectorAll('button')].find((x) => /Go to Dashboard Now/.test(x.textContent));
+  await act(async () => { go.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); });
+  await settle(act);
+  assert.ok(h.otpChecks > otpBefore, 'OTP check runs when the confirmation ends');
+  assert.ok(v.container.querySelector('#elsewhere'), 'then leaves for the dashboard');
+  await v.unmount();
+});
+
+test('change-password: a confirmation shown for A disappears when B signs in, even if the page stays mounted', async () => {
+  fresh(); h.session = session(USER_A, 'sess-a1');
+  const v = await mount('/change-password', CP(), 'latched');
+  await fillChangePassword(v.container);
+  await submitForm(v.container);
+  assert.match(text(v.container), /Password Updated/);
+  await event(session(USER_B, 'sess-b1'), 'SIGNED_IN');
+  assert.doesNotMatch(text(v.container), /Password Updated/, 'B never inherits A\'s confirmation');
+  const otp = h.otpChecks;
+  assert.equal([...v.container.querySelectorAll('button')].some((b) => /Go to Dashboard Now/.test(b.textContent)), false);
+  assert.equal(h.otpChecks, otp);
   await v.unmount();
 });
 

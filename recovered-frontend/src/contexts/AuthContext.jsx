@@ -58,10 +58,20 @@ export const AuthProvider = ({ children }) => {
   // otpDeliveryHint: masked email from backend (e.g. "a***@nudental.com")
   const [otpDeliveryHint, setOtpDeliveryHint] = useState('')
 
+  // Forced password change confirmation: { account, phase: 'confirmed' | 'completing' }.
+  // Kept here, keyed to the principal, so the confirmation survives page
+  // remounts and is never shown to a different sign-in.
+  const [passwordChange, commitPasswordChange] = useState(null)
+  const passwordChangeRef = useRef(null)
+  const setPasswordChange = useCallback(next => {
+    passwordChangeRef.current = next
+    commitPasswordChange(next)
+  }, [])
+
   // ─── OTP check after profile gate passes ─────────────────────────────────
   // Calls check-trusted-device. Fail-open: if API unreachable/5xx, allow dashboard.
   // Profile gate remains fail-closed — this only affects OTP.
-  const runOtpCheck = useCallback(async (account = principal.current) => {
+  const runOtpCheck = useCallback(async (account = principal.current, onResolved = null) => {
     try {
       const result = await checkTrustedDevice();
       if (principal.current !== account) return;
@@ -72,6 +82,7 @@ export const AuthProvider = ({ children }) => {
           console.warn('[AuthContext] OTP check failed open — allowing dashboard (OTP only, profile gate unaffected)');
         }
         setProfileGateStatus('ok');
+        onResolved?.('ok');
         return;
       }
 
@@ -79,11 +90,13 @@ export const AuthProvider = ({ children }) => {
       setOtpDeliveryHint(result?.delivery_hint || '');
       otpChallenge.current = {account};
       setProfileGateStatus('otp_required');
+      onResolved?.('otp_required');
     } catch (err) {
       if (principal.current !== account) return;
       // Unexpected error — fail-open for OTP only
       console.warn('[AuthContext] OTP check unexpected error — failing open (OTP only)', err?.message);
       setProfileGateStatus('ok');
+      onResolved?.('ok');
     }
   }, []);
 
@@ -177,6 +190,7 @@ export const AuthProvider = ({ children }) => {
       setProfileGateStatus(id ? 'loading' : null)
       setProfileGateMessage('')
       setOtpDeliveryHint('')
+      setPasswordChange(null)
     }
     // Remember the sign-in session (user + JWT session_id) for this principal.
     // Password forms bind to it through authBinding below.
@@ -439,14 +453,30 @@ export const AuthProvider = ({ children }) => {
         return { error }
       }
       setUserProfile(data)
-      // After clearing must_change_password, run OTP check before advancing to dashboard
-      setProfileGateStatus('loading')
-      await runOtpCheck(account)
-      if (account !== principal.current) return accountChanged(true)
+      // The gate stays where it is while the page shows its confirmation;
+      // finishPasswordChange() then runs the OTP check before advancing.
+      setPasswordChange({ account, phase: 'confirmed' })
       return { data }
     } catch (err) {
       return { error: { message: 'Network error. Please try again.' } }
     }
+  }
+
+  // Called by the change-password page when its confirmation ends (countdown or
+  // button). Runs the OTP check for the same account; when the gate opens, the
+  // page is sent to the dashboard in the same update, so it never remounts as a
+  // fresh form. If OTP is required, MainLayout moves to the challenge instead.
+  const finishPasswordChange = (go) => {
+    const account = renderAccount
+    const current = passwordChangeRef.current
+    if (!current || current.account !== account || principal.current !== account || current.phase !== 'confirmed') return false
+    setPasswordChange({ account, phase: 'completing' })
+    runOtpCheck(account, (status) => {
+      if (principal.current !== account || passwordChangeRef.current?.account !== account) return
+      setPasswordChange(null)
+      if (status === 'ok') go('/', { replace: true })
+    })
+    return true
   }
 
   // Called by OTP challenge screen after successful verification (or fail-open)
@@ -468,6 +498,11 @@ export const AuthProvider = ({ children }) => {
     ? renderSession
     : null
 
+  // [confirmed, setter] for the change-password page. Confirmation is owned by
+  // the provider (set by clearMustChangePassword) and only for this account.
+  const passwordConfirmed = Boolean(passwordChange && passwordChange.account === renderAccount && renderAccount.id === (user?.id ?? null))
+  const passwordChangeState = [passwordConfirmed, () => {}]
+
   const currentProfile = userProfile?.id === user?.id ? userProfile : null
   const registerProfile = useOwnerRegisterProfile(currentProfile,user,loading || profileLoading || profileGateStatus !== "ok");
   const value = {
@@ -482,6 +517,8 @@ export const AuthProvider = ({ children }) => {
     // Session-bound password operations
     authBinding,
     updatePasswordBound,
+    passwordChangeState,
+    finishPasswordChange,
     // OTP gate
     otpDeliveryHint,
     advanceOtpGate,

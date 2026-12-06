@@ -31,6 +31,11 @@ supabase.auth.signOut = async () => {
 };
 supabase.auth.getUser = async () => ({ data: { user: H().session?.user ?? null }, error: null });
 
+// Realtime is not exercised; MainLayout subscribes on mount.
+const inertChannel = { on() { return inertChannel; }, subscribe() { return inertChannel; }, unsubscribe() {} };
+supabase.channel = () => inertChannel;
+supabase.removeChannel = () => {};
+
 export function createUserInvitationClient() {
   throw new Error('not used in these tests');
 }

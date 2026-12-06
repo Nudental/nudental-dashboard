@@ -7,7 +7,7 @@ import { useAuth } from '../../contexts/AuthContext';
 
 const ChangePassword = () => {
   const navigate = useNavigate();
-  const { user, profileGateStatus, clearMustChangePassword, authBinding, updatePasswordBound } = useAuth();
+  const { user, profileGateStatus, clearMustChangePassword, authBinding, updatePasswordBound, passwordChangeState, finishPasswordChange } = useAuth();
   // Sign-in session this form was opened with. It is never replaced while the
   // form stays open, so any later account or session change rejects the submit.
   const [formBinding] = useState(() => authBinding);
@@ -20,7 +20,9 @@ const ChangePassword = () => {
   const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
+  // Confirmation lives in the provider, for this account only, so it survives
+  // gate re-renders and never carries over to another sign-in.
+  const [success, setSuccess] = passwordChangeState;
   const [countdown, setCountdown] = useState(5);
 
   // Verify authenticated session on mount
@@ -38,7 +40,7 @@ const ChangePassword = () => {
   useEffect(() => {
     if (!success) return;
     if (countdown <= 0) {
-      navigate('/');
+      finishPasswordChange(navigate);
       return;
     }
     const timer = setTimeout(() => setCountdown((c) => c - 1), 1000);
@@ -177,7 +179,7 @@ const ChangePassword = () => {
                 </p>
               </div>
               <button
-                onClick={() => navigate('/')}
+                onClick={() => finishPasswordChange(navigate)}
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition-colors"
               >
                 <Icon name="LayoutDashboard" size={15} />

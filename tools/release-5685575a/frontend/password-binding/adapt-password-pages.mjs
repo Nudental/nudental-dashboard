@@ -50,8 +50,8 @@ export const PINS = Object.freeze({
   providerStart: 'const c5t=(()=>{',
   providerEnd: 'return __nuGateFactory;})()',
   // Filled from the reviewed source on the PR head (see README).
-  authContextSourceSha256: '83c4d5aa9136a8d123f2726025a9ea7aa94a84aad3245af3f7a7970b1c50651f',
-  newProviderSha256: '327c6a1455a14a3963f21ccdaa3379629eef18957f5144030096b77d5feff2dd',
+  authContextSourceSha256: '819e64e4a1115a5f16d663255dbde9a02cc16f9a35bd9d3f6743bd215e553c4f',
+  newProviderSha256: '0a9437bba1ccf5eef3abbab332706db723e452c0e93d7cfc5e287623d33bcff0',
   helperSourceSha256: 'ef13a38470b1b71e2ccb3c44ff02dbce53bb36b025cf6ccfb08a2fb7778c27dd',
   helperCompiledSha256: '3d485039bd33435a34f6d08b96924d02d14a8f45802d7fc8afe7e92852fc3a74',
   // Workstation readback of the exact 5685575a entry (Dr.G, 2026-12-05).
@@ -241,7 +241,8 @@ export function adaptEntryPages(text, { acorn, helperCode, componentPins = null 
     const hook = useStateCallee(component, text);
     const patternClose = decl.id.end - 1;
     check(text[patternClose] === '}', 'unexpected useAuth pattern end');
-    edits.push({ start: patternClose, end: patternClose, text: `${decl.id.properties.length ? ',' : ''}authBinding:__nuAB,updatePasswordBound:__nuUPB` });
+    const confirmKeys = site.role === 'change-password' ? ',passwordChangeState:__nuPCS,finishPasswordChange:__nuFPC' : '';
+    edits.push({ start: patternClose, end: patternClose, text: `${decl.id.properties.length ? ',' : ''}authBinding:__nuAB,updatePasswordBound:__nuUPB${confirmKeys}` });
     edits.push({ start: decl.end, end: decl.end, text: `,[__nuFB]=${hook.callee}(()=>__nuAB)` });
     edits.push({ start: target.start, end: target.end, text: `__nuUPB(__nuFB,${src(value)})` });
     let count = 3;
@@ -254,6 +255,23 @@ export function adaptEntryPages(text, { acorn, helperCode, componentPins = null 
       const c = clears[0][0];
       edits.push({ start: c.start, end: c.end, text: `${local}(__nuFB)` });
       count += 1;
+      // Confirmation: the success state comes from the provider (this account
+      // only), and both "go to dashboard" paths finish through the provider.
+      const isUseState = (n) => n && n.type === 'CallExpression' && text.slice(n.callee.start, n.callee.end) === hook.callee;
+      const states = collect(component, (n) => n.type === 'VariableDeclarator' && n.id.type === 'ArrayPattern' && isUseState(n.init))
+        .map(([n]) => n).sort((x, y) => x.start - y.start);
+      const countdownAt = states.findIndex((n) => n.init.arguments.length === 1 && n.init.arguments[0].type === 'Literal' && n.init.arguments[0].value === 5);
+      check(countdownAt > 0 && states.filter((n) => n.init.arguments[0]?.type === 'Literal' && n.init.arguments[0].value === 5).length === 1, 'expected one useState(5) countdown after the success state');
+      const successDecl = states[countdownAt - 1];
+      const arg = successDecl.init.arguments[0];
+      const isFalse = arg && ((arg.type === 'Literal' && arg.value === false) || (arg.type === 'UnaryExpression' && arg.operator === '!' && arg.argument.type === 'Literal' && arg.argument.value === 1));
+      check(successDecl.init.arguments.length === 1 && isFalse && successDecl.id.elements.length === 2, 'success state is not [x, setX] = useState(false)');
+      edits.push({ start: successDecl.init.start, end: successDecl.init.end, text: '__nuPCS' });
+      const homes = collect(component, (n) => n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.arguments.length === 1
+        && n.arguments[0].type === 'Literal' && n.arguments[0].value === '/').map(([n]) => n);
+      check(homes.length === 2 && new Set(homes.map((n) => n.callee.name)).size === 1, `expected two navigate("/") calls, found ${homes.length}`);
+      for (const n of homes) edits.push({ start: n.start, end: n.end, text: `__nuFPC(${n.callee.name})` });
+      count += 3;
     }
     receipt.sites[site.role] = { componentSha256: site.hash, edits: count, useState: hook.style };
   }

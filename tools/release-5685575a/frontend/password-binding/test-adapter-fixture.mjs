@@ -12,6 +12,7 @@
 //
 //   NU_DASHBOARD_TOOLCHAIN=<package.json with esbuild 0.19.12 + acorn 8.16.0>
 //   FIXTURE_BUILD=<vite build output dir> FIXTURE_SOURCE=<recovered-frontend dir>
+//   [FIXTURE_BASE_BUILD=<vite build of the unpatched base, for the confirmation control>]
 //   node test-adapter-fixture.mjs
 //
 // Built with: VITE_SUPABASE_URL=https://inert.invalid VITE_SUPABASE_ANON_KEY=inert-anon-key vite build
@@ -93,7 +94,7 @@ async function run(dir, scenario) {
       if (url.pathname.startsWith('/rest/v1/')) return json(200, []);
       return json(200, {});
     }
-    if (url.pathname.endsWith('/v2/auth/check-trusted-device')) return json(200, { trusted: true });
+    if (url.pathname.endsWith('/v2/auth/check-trusted-device')) return json(200, scenario.trusted === false ? { trusted: false, delivery_hint: 'i***@inert.invalid' } : { trusted: true });
     return json(200, {});
   });
   const page = await context.newPage();
@@ -117,10 +118,38 @@ const fill = async (page, first, second) => { await page.fill(first, PASSWORD); 
 const silentSwitch = (page, s) => page.evaluate(([k, v]) => localStorage.setItem(k, v), [STORAGE_KEY, JSON.stringify(s)]);
 const settle = (page) => page.waitForTimeout(400);
 
+// Submits, then requires the confirmation to stay on screen (no fresh form)
+// until the countdown ends and the app reaches the expected destination.
+const confirmThen = (dest) => async (page) => {
+  await page.waitForSelector('#newPassword');
+  await fill(page, '#newPassword', '#confirmPassword');
+  await page.click('button[type=submit]');
+  await page.waitForSelector('text=Password Updated', { timeout: 4000 });
+  for (let i = 0; i < 6; i += 1) {
+    await page.waitForTimeout(500);
+    if (new URL(page.url()).pathname !== '/change-password') break;
+    const shown = await page.evaluate(() => ({ text: /Password Updated/.test(document.body.innerText), form: Boolean(document.querySelector('#newPassword')) }));
+    if (!shown.text || shown.form) throw new Error(`confirmation lost while still on /change-password: ${JSON.stringify(shown)}`);
+  }
+  await page.waitForURL((u) => new URL(u).pathname === dest, { timeout: 8000 });
+  await page.waitForTimeout(500);
+  if (await page.$('#newPassword')) throw new Error('a change-password form is showing at the destination');
+};
+
 const scenarios = {
   'change-password normal': {
     path: '/change-password', session: sessionFor(A, 'sa1'), mustChange: true,
     drive: async (page) => { await page.waitForSelector('#newPassword'); await fill(page, '#newPassword', '#confirmPassword'); await page.click('button[type=submit]'); await settle(page); },
+    expect: [['PUT', '/auth/v1/user', A, 'sa1'], ['PATCH', '/rest/v1/user_profiles', A, 'sa1']],
+  },
+  'change-password confirmation stays, then the dashboard (trusted device)': {
+    path: '/change-password', session: sessionFor(A, 'sa1'), mustChange: true,
+    drive: confirmThen('/'),
+    expect: [['PUT', '/auth/v1/user', A, 'sa1'], ['PATCH', '/rest/v1/user_profiles', A, 'sa1']],
+  },
+  'change-password confirmation stays, then the OTP challenge (untrusted device)': {
+    path: '/change-password', session: sessionFor(A, 'sa1'), mustChange: true, trusted: false,
+    drive: confirmThen('/otp-challenge'),
     expect: [['PUT', '/auth/v1/user', A, 'sa1'], ['PATCH', '/rest/v1/user_profiles', A, 'sa1']],
   },
   'change-password silent switch to B before submit': {
@@ -172,6 +201,15 @@ for (const [name, s] of Object.entries(scenarios)) {
 // Controls on the unadapted fixture: the original pages send the session the
 // shared client holds at dispatch.
 const controls = {};
+// Control for the confirmation, on a build of the unpatched base (8d197fb):
+// both writes succeed, yet the page loses its confirmation (FIXTURE_BASE_BUILD).
+if (process.env.FIXTURE_BASE_BUILD && (!only || only.includes('confirmation'))) {
+  const name = 'change-password confirmation stays, then the dashboard (trusted device)';
+  try {
+    await run(path.resolve(process.env.FIXTURE_BASE_BUILD), scenarios[name]);
+    failures += 1; controls[name] = 'FAIL: control did not reproduce the lost confirmation';
+  } catch (err) { controls[name] = `reproduced: ${err.message.split(' | ')[0]}`; }
+}
 for (const name of ['change-password silent switch to B before submit', 'account-settings silent switch to B before submit']) {
   if (only && !name.includes(only)) continue;
   try {
