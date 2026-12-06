@@ -180,10 +180,19 @@ const KpiCards = ({ summary, goals, sparklineData, loading, patientsSummary, pro
     summary?.activePatients ??
     summary?.uniquePatients ??
     null;
+  const activePatientsMultiOfficeUnavailable =
+    activePatientsVal === null &&
+    (summary?.activePatientsUnavailableReason === 'multi_office_distinct_patients' ||
+      patientsSummary?.activePatientsUnavailableReason === 'multi_office_distinct_patients');
   const activePatientsDisplay = activePatientsVal !== null ? fmtNum(activePatientsVal) : 'N/A';
   const activePatientsSubLabel = activePatientsVal === null
-    ? 'Dentrix active/unique patient mapping needed' : 'Unique patients seen in period';
-  const activePatientsSubLabelColor = activePatientsVal === null ? 'text-amber-500' : 'text-muted-foreground';
+    ? (activePatientsMultiOfficeUnavailable
+        ? 'Unavailable for multi-office view (requires deduplicated count)'
+        : 'Dentrix active/unique patient mapping needed')
+    : 'Unique patients seen in period';
+  const activePatientsSubLabelColor = activePatientsVal === null
+    ? (activePatientsMultiOfficeUnavailable ? 'text-muted-foreground' : 'text-amber-500')
+    : 'text-muted-foreground';
 
   // ── Broken Appointments ───────────────────────────────────────────────────
   // V728D FIX: Add field aliases — backend may return brokenAppointments, broken_appointments, or totalBroken

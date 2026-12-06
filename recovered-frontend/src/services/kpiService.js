@@ -20,16 +20,28 @@ export const safeNum = (v) => {
 };
 
 /**
+ * parseStrictFiniteNumber — strict numeric parser for KPI metrics.
+ * Retains real zero (0, '0') while rejecting null/undefined, booleans,
+ * blank/whitespace strings, objects/arrays, partial strings, NaN, and Infinity.
+ */
+export const parseStrictFiniteNumber = (v) => {
+  if (typeof v === 'number') return Number.isFinite(v) ? (v === 0 ? 0 : v) : null;
+  if (typeof v === 'string') {
+    const trimmed = v.trim();
+    if (trimmed === '') return null;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? (n === 0 ? 0 : n) : null;
+  }
+  return null;
+};
+
+/**
  * parseApiField — null-safe field parser.
- * Returns null when the value is missing/null/undefined.
+ * Returns null when the value is missing/null/undefined/blank/boolean/malformed.
  * Returns the numeric value when the API returned a real number (including 0).
  * Use this instead of safeNum() for Dentrix API fields where missing ≠ zero.
  */
-export const parseApiField = (v) => {
-  if (v === null || v === undefined) return null;
-  const n = parseFloat(v);
-  return isFinite(n) && !isNaN(n) ? n : null;
-};
+export const parseApiField = (v) => parseStrictFiniteNumber(v);
 
 // V719B FIX: fmtCurrency null guard — null/undefined returns '—' not '$0'
 export const fmtCurrency = (v) => {
@@ -186,11 +198,15 @@ const resolveExplicitOfficeUUIDs = (officeIds = [], requireExplicitOffices = fal
   return { allOffices: false, uuids: valid };
 };
 
-const sumCompleteNullable = (values) => {
-  if (!values.length || values.some((v) => v === null || v === undefined || !Number.isFinite(v))) {
-    return null;
+export const sumCompleteNullable = (values) => {
+  if (!Array.isArray(values) || values.length === 0) return null;
+  let total = 0;
+  for (const v of values) {
+    const n = parseStrictFiniteNumber(v);
+    if (n === null) return null;
+    total += n;
   }
-  return values.reduce((a, b) => a + b, 0);
+  return total;
 };
 
 const emptyKpiSummary = (hasApiFailure = false) => ({
@@ -283,8 +299,11 @@ export const fetchKpiSummary = async ({ startYear, startMonth, endYear, endMonth
     const netProduction = sumCompleteNullable(perOffice.map((o) => o?.netProduction));
     const collections = sumCompleteNullable(perOffice.map((o) => o?.collections));
     const newPatients = sumCompleteNullable(perOffice.map((o) => o?.newPatients));
-    const activePatients = sumCompleteNullable(perOffice.map((o) => o?.activePatients));
-    const uniquePatients = sumCompleteNullable(perOffice.map((o) => o?.uniquePatients));
+    // Distinct people seen across a subset of offices cannot be summed from
+    // per-office counts without an approved deduplicated multi-office source.
+    // Single-office and practice-wide (allOffices) aggregates remain intact.
+    const activePatients = null;
+    const uniquePatients = null;
     const brokenAppointments = sumCompleteNullable(perOffice.map((o) => o?.brokenAppointments));
     const apptBroken = sumCompleteNullable(perOffice.map((o) => o?.apptBroken));
     const apptNoShow = sumCompleteNullable(perOffice.map((o) => o?.apptNoShow));
@@ -329,6 +348,7 @@ export const fetchKpiSummary = async ({ startYear, startMonth, endYear, endMonth
       newPatients,
       activePatients,
       uniquePatients,
+      activePatientsUnavailableReason: 'multi_office_distinct_patients',
       brokenAppointments,
       apptBroken,
       apptNoShow,
@@ -691,7 +711,8 @@ export const fetchSparklineData = async ({ officeIds = [], requireExplicitOffice
       const netProd = locationIds.length === 1 ? perLoc[0].netProd : sumCompleteNullable(perLoc.map((x) => x.netProd));
       const totalColl = locationIds.length === 1 ? perLoc[0].totalColl : sumCompleteNullable(perLoc.map((x) => x.totalColl));
       const newPats = locationIds.length === 1 ? perLoc[0].newPats : sumCompleteNullable(perLoc.map((x) => x.newPats));
-      const activePats = locationIds.length === 1 ? perLoc[0].activePats : sumCompleteNullable(perLoc.map((x) => x.activePats));
+      // Distinct people across multiple offices cannot be summed from per-office counts.
+      const activePats = locationIds.length === 1 ? perLoc[0].activePats : null;
 
       const collectionPct = (netProd !== null && netProd > 0 && totalColl !== null)
         ? (Math.abs(totalColl) / Math.abs(netProd)) * 100
