@@ -263,7 +263,7 @@ export const generateExecutivePDF = async ({
     const officeColW = contentWidth / (offices?.length + 1);
     const officeHeaders = ['Metric', ...offices?.map((o) => (o?.name || '—')?.replace('Nu Dental of ', ''))];
     const officeMetrics = [
-      ['Net Production', ...offices?.map((o) => fmtCurrency(Math.abs(parseFloat(o?.netProduction ?? 0))))],
+      ['Net Production', ...offices?.map(o => o.netProduction == null ? 'Unavailable' : fmtCurrency(Math.abs(o.netProduction)))],
       ['Actual Collections', ...offices?.map((o) => fmtCurrency(Math.abs(parseFloat(o?.totalCollections ?? 0))))],
       ['New Patients', ...offices?.map((o) => String(parseInt(o?.newPatients ?? 0, 10)))],
       ['Collection Rate', ...offices?.map((o) => {

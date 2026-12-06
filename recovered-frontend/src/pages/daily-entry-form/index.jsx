@@ -1,3 +1,4 @@
+import { businessDate } from '../../utils/businessDate';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useHomeNavigation from '../../hooks/useHomeNavigation';
@@ -47,7 +48,7 @@ const sendApprovalNotification = async ({ submitterName, officeName, date, entry
 
 const AUTO_SAVE_INTERVAL = 30000;
 
-const getTodayStr = () => new Date()?.toISOString()?.split('T')?.[0];
+
 
 const generateTrackingNumber = () => {
   const ts = Date.now()?.toString(36)?.toUpperCase();
@@ -55,8 +56,8 @@ const generateTrackingNumber = () => {
   return `NUD-${ts}-${rand}`;
 };
 
-const INITIAL_FORM = {
-  entryDate: getTodayStr(),
+const createInitialForm = () => ({
+  entryDate: businessDate(),
   officeId: '',
   providerType: '',
   providerId: '',
@@ -73,7 +74,7 @@ const INITIAL_FORM = {
   noShows: '',
   treatmentPresented: '',
   treatmentAccepted: '',
-};
+});
 
 // Attestation checklist items
 const ATTESTATION_ITEMS = [
@@ -184,7 +185,7 @@ const DailyEntryContent = () => {
   const { selectedOfficeId, canSwitchOffice, offices } = useOffice();
   const navigate = useNavigate();
   const goHome = useHomeNavigation();
-  const [form, setForm] = useState(INITIAL_FORM);
+  const [form, setForm] = useState(createInitialForm);
   const [errors, setErrors] = useState({});
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
@@ -240,7 +241,7 @@ const DailyEntryContent = () => {
       if (draft) {
         const parsed = JSON.parse(draft);
         const { attestation: savedAttestation, ...savedForm } = parsed;
-        setForm(prev => ({ ...prev, ...savedForm, entryDate: savedForm?.entryDate || getTodayStr() }));
+        setForm(prev => ({ ...prev, ...savedForm, entryDate: savedForm?.entryDate || businessDate() }));
         setAttestation(savedAttestation || {});
       }
     } catch {}
@@ -422,7 +423,7 @@ const DailyEntryContent = () => {
 
   const handleNewEntry = () => {
     const retained = { providerType: form?.providerType, providerId: form?.providerId, providerName: form?.providerName, expenseCategory: form?.expenseCategory };
-    setForm({ ...INITIAL_FORM, ...retained });
+    setForm({ ...createInitialForm(), ...retained });
     setErrors({});
     setIsSubmitted(false);
     setIsLocked(false);
@@ -606,7 +607,7 @@ const DailyEntryContent = () => {
             <div className="bg-card border border-border rounded-xl p-5">
               <DailyBulkImportTab
                 selectedOfficeId={form?.officeId || selectedOfficeId || ''}
-                selectedDate={form?.entryDate || getTodayStr()}
+                selectedDate={form?.entryDate || businessDate()}
                 offices={offices || []}
               />
             </div>
