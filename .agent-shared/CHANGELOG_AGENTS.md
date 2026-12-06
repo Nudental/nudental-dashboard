@@ -54,3 +54,7 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 - Effects/limits: new backup files and this documentation only. No production deployment, data export, collector execution, schema change, credential rotation or service restart. Existing recovery gaps remain open.
 
 - 2026-12-05 | Codex | codex/release-5685575a | Reconstructed the source and offline build/test handoff for Claude. The hosted QA route gates have their own branch. Production is on hold.
+
+## 2026-12-06 · Codex · codex/qa-eassist-reference
+
+Prepared corrective eAssist office matching and reference displays for QA with a separate producer patch. Independent digest-verified office mappings exclude Staten Island from the reference feed. Tests covered 19 database, 24 Finance API, 10 Finance UI, 10 intake API, 3 intake UI and 28 producer assertions. Verified the producer patch reverses to the original SHA-256 in a temporary directory. Historical references and production remain subject to data-owner reconciliation and release review. See [the QA review packet](../tools/eassist-reference-qa/README.md).

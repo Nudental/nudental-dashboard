@@ -1,0 +1,23 @@
+{
+  "result": "PASS",
+  "method": "Pinned existing middleware handler, offline fake HTTP/config and rendered React status panel.",
+  "routeGroups": 10,
+  "cases": [
+    "Barnegat diagnostic scope and genuine empty missing list",
+    "Brick diagnostic scope and genuine empty missing list",
+    "Eatontown diagnostic scope and genuine empty missing list",
+    "missing source failure is unknown",
+    "recent source failure is unknown",
+    "unverified or inconsistent selector causes no source access",
+    "unverified or inconsistent selector causes no source access",
+    "unverified or inconsistent selector causes no source access",
+    "SI explicitly inapplicable with zero calls",
+    "all-office placeholders carry intake status and no SI rows"
+  ],
+  "rendered": [
+    "SI shows no service distinctly",
+    "placeholder cannot appear as latest received or validated reference",
+    "partial ingest remains labeled as intake"
+  ],
+  "candidateSHA256": "b9f69931b9e3ac7f85b2359a84fcd52a2e00036e1356443c43ba5d7a0ed0c501"
+}

@@ -1,0 +1,6 @@
+{
+  "repair/refunds-ar/install/gateway-finance/qa_regional_finance.py": "c6a5ed302783973b9ac08c98ac029d369e33b0140cf3c886f2e73ccca90f5b00",
+  "production-switch-rebuild/qa-performance/corrected/source/recovered-frontend/src/pages/financial-analytics/RegionalFinancialAnalytics.jsx": "f79ee3f88e3bab2101ecb315e43b4e9dea8f9a72a2fea5e196c11fa860a1611c",
+  "repair/refunds-ar/qa-install-database-v2/reference-coverage.sql": "21ddd42988aedebb1a8e3a60a57d61e452789acc974a86edd5bd0ece9d523c73",
+  "repair/refunds-ar/qa-install-named-finance/apply.sql": "97c2bd1ecadc96c5f20a1c32d221faba66ced22b227a7d4914cc672ecb2cc0f5"
+}
