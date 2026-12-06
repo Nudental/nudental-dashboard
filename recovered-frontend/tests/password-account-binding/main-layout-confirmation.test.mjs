@@ -111,7 +111,7 @@ test('MainLayout: when OTP is required the confirmation is followed by the OTP c
   const v = await mountApp();
   await submitNewPassword(v.c);
   assert.match(v.c.textContent, /Password Updated/);
-  h.otpResult = { trusted: false, delivery_hint: 'i***@inert.invalid' };
+  h.otpResult = { trusted: false, challenge_required: true, delivery_hint: 'i***@inert.invalid' };
   await clickGo(v.c);
   assert.ok(v.c.querySelector('#otp'), 'sent to /otp-challenge');
   assert.ok(!v.c.querySelector('#home'), 'never reaches the dashboard');

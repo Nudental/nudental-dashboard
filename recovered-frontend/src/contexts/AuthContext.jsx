@@ -1,7 +1,7 @@
 import {useOwnerRegisterProfile} from '../config/ownerRegister';
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
-import { checkTrustedDevice } from '../services/otpAuthService';
+import { checkTrustedDevice, sendLoginOtp, verifyLoginOtp } from '../services/otpAuthService';
 
 const AuthContext = createContext({})
 
@@ -68,37 +68,30 @@ export const AuthProvider = ({ children }) => {
     commitPasswordChange(next)
   }, [])
 
-  // ─── OTP check after profile gate passes ─────────────────────────────────
-  // Calls check-trusted-device. Fail-open: if API unreachable/5xx, allow dashboard.
-  // Profile gate remains fail-closed — this only affects OTP.
-  const runOtpCheck = useCallback(async (account = principal.current, onResolved = null) => {
+  const runOtpCheck = useCallback(async (account, onResolved) => {
+    const binding = principalSession.current
+    let result
     try {
-      const result = await checkTrustedDevice();
-      if (principal.current !== account) return;
-
-      // trusted:true for any reason (otp_disabled, role_exempt, api_error, or genuine trust)
-      if (result?.trusted === true) {
-        if (result?._failOpen) {
-          console.warn('[AuthContext] OTP check failed open — allowing dashboard (OTP only, profile gate unaffected)');
-        }
-        setProfileGateStatus('ok');
-        onResolved?.('ok');
-        return;
-      }
-
-      // trusted:false — OTP required
-      setOtpDeliveryHint(result?.delivery_hint || '');
-      otpChallenge.current = {account};
-      setProfileGateStatus('otp_required');
-      onResolved?.('otp_required');
-    } catch (err) {
-      if (principal.current !== account) return;
-      // Unexpected error — fail-open for OTP only
-      console.warn('[AuthContext] OTP check unexpected error — failing open (OTP only)', err?.message);
-      setProfileGateStatus('ok');
-      onResolved?.('ok');
+      const token = await boundToken(binding)
+      if (principal.current !== account) return null
+      result = token ? await checkTrustedDevice(token) : null
+      if (!await boundToken(binding)) result = null
+    } catch {
+      result = null
     }
-  }, []);
+    if (principal.current !== account) return null
+    let status = 'otp_unavailable'
+    if (result?.trusted === true) {
+      status = 'ok'
+    } else if (result?.trusted === false && result.challenge_required === true) {
+      otpChallenge.current = {account, binding}
+      status = 'otp_required'
+    }
+    setOtpDeliveryHint(status === 'otp_required' ? result.delivery_hint || '' : '')
+    setProfileGateStatus(status)
+    onResolved?.(status)
+    return status
+  }, [setProfileGateStatus])
 
   const blockAccount = useCallback(async (account, message) => {
     if (principal.current !== account) return null
@@ -113,7 +106,7 @@ export const AuthProvider = ({ children }) => {
   // ─── Profile gate fetch ───────────────────────────────────────────────────
   // Fetches user_profiles, evaluates gate, signs out blocked users.
   // If profile gate passes ('ok'), runs OTP check.
-  const fetchProfileAndEvaluateGate = useCallback(async (account) => {
+  const fetchProfileAndEvaluateGate = useCallback(async (account, retry = false) => {
     const userId = account.id
     if (!userId) {
       setProfileGateStatus(null)
@@ -128,8 +121,8 @@ export const AuthProvider = ({ children }) => {
     // This prevents tab-focus events (INITIAL_SESSION re-fire, TOKEN_REFRESHED)
     // from triggering "Verifying account access…" on an already-approved session.
     if (account !== principal.current || pendingProfile.current === account) return null
-    if (profileGateStatusRef.current === 'ok') {
-      return 'ok'
+    if (!retry && ['ok','otp_required','otp_unavailable'].includes(profileGateStatusRef.current)) {
+      return profileGateStatusRef.current
     }
 
     pendingProfile.current = account
@@ -166,8 +159,7 @@ export const AuthProvider = ({ children }) => {
       // Profile gate passed ('ok') — now run OTP check
       // Set to 'loading' briefly while OTP check runs
       setProfileGateStatus('loading')
-      await runOtpCheck(account)
-      return principal.current === account ? 'ok' : null
+      return await runOtpCheck(account)
     } catch (err) {
       if (principal.current !== account) return null
       console.error('[AuthContext] Unexpected profile gate error:', err)
@@ -181,7 +173,11 @@ export const AuthProvider = ({ children }) => {
   // ─── Auth state change handler ────────────────────────────────────────────
   const handleAuthStateChange = useCallback((event, session) => {
     const id = session?.user?.id ?? null
-    if (principal.current.id !== id) {
+    const previousSession = principalSession.current
+    const nextSession = sessionBinding(principal.current, session)
+    const newSession = previousSession && nextSession && (previousSession.sessionId
+      ? previousSession.sessionId !== nextSession.sessionId : previousSession.accessToken !== nextSession.accessToken)
+    if (principal.current.id !== id || newSession) {
       if (id) blockedNotice.current = null
       principal.current = id ? { id } : { id, signedOutFrom: principal.current }
       pendingProfile.current = null
@@ -232,6 +228,7 @@ export const AuthProvider = ({ children }) => {
         if (
           currentStatus !== 'ok' &&
           currentStatus !== 'otp_required' &&
+          currentStatus !== 'otp_unavailable' &&
           currentStatus !== 'blocked' &&
           currentStatus !== 'must_change_password'
         ) {
@@ -479,16 +476,32 @@ export const AuthProvider = ({ children }) => {
     return true
   }
 
-  // Called by OTP challenge screen after successful verification (or fail-open)
-  // Advances gate from 'otp_required' to 'ok'
+  const retryDeviceCheck = () => {
+    if (renderAccount === principal.current && profileGateStatusRef.current === 'otp_unavailable') {
+      return fetchProfileAndEvaluateGate(renderAccount, true)
+    }
+  }
+
   const challenge = otpChallenge.current
-  const advanceOtpGate = useCallback(() => {
-    if (!challenge || challenge !== otpChallenge.current || challenge.account !== principal.current
-        || profileGateStatusRef.current !== 'otp_required') return false
-    setProfileGateStatus('ok')
-    setOtpDeliveryHint('')
-    return true
-  }, [challenge, setProfileGateStatus])
+  const currentChallenge = () => challenge && challenge === otpChallenge.current &&
+    challenge.account === principal.current && profileGateStatusRef.current === 'otp_required'
+  const sendChallengeCode = async () => {
+    const token = currentChallenge() && await boundToken(challenge.binding)
+    if (!token || !currentChallenge()) return {sent:false, reason:'account_changed'}
+    const result = await sendLoginOtp(token)
+    return (await boundToken(challenge.binding)) && currentChallenge() ? result : {sent:false, reason:'account_changed'}
+  }
+  const verifyChallengeCode = async input => {
+    const token = currentChallenge() && await boundToken(challenge.binding)
+    if (!token || !currentChallenge()) return {verified:false, reason:'account_changed'}
+    const result = await verifyLoginOtp(input, token)
+    if (!(await boundToken(challenge.binding)) || !currentChallenge()) return {verified:false, reason:'account_changed'}
+    if (result.verified === true) {
+      setProfileGateStatus('ok')
+      setOtpDeliveryHint('')
+    }
+    return result
+  }
 
   // Account and sign-in session this render belongs to. A handler created in
   // this render keeps it, so a later account or session change is detected at
@@ -507,7 +520,7 @@ export const AuthProvider = ({ children }) => {
   const registerProfile = useOwnerRegisterProfile(currentProfile,user,loading || profileLoading || profileGateStatus !== "ok");
   const value = {
     user,
-    userProfile: registerProfile,
+    userProfile: profileGateStatus === 'ok' ? registerProfile : null,
     loading,
     profileLoading,
     // Gate
@@ -521,7 +534,9 @@ export const AuthProvider = ({ children }) => {
     finishPasswordChange,
     // OTP gate
     otpDeliveryHint,
-    advanceOtpGate,
+    retryDeviceCheck,
+    sendChallengeCode,
+    verifyChallengeCode,
     // Auth methods
     signIn,
     signInWithUsername,
