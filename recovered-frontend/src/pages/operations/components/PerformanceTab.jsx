@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer } from 'recharts';
-import { fetchOfficesHeatmap, monthLabel, fmtCurrency, fmtNum, getLastNMonths } from '../../../services/operationsService';
+import { fetchOfficesHeatmap, monthLabel, fmtCurrency, fmtNum, getLastNMonths, reportAmount, productionAdjustment, completeTotal, fmtCoverage } from '../../../services/operationsService';
 import { supabase } from '../../../lib/supabase';
 
 import { resolveOfficeName, OFFICE_MAP, LOCATION_ID_MAP } from '../../../constants/offices';
@@ -24,14 +24,14 @@ const safeNum = (v) => (v !== null && v !== undefined && isFinite(Number(v)) ? N
 // Stage 3B: format a value for tooltip — null → 'N/A', real number → formatted
 const fmtOrNA = (v, formatter) => (v === null || v === undefined ? 'N/A' : formatter(v));
 
-// Stage 4B-2: null-safe sum across an array of nullable numbers.
-// If ALL values are null (all offices failed), returns null.
-// If at least one office succeeded, sums only the non-null values.
-// Real backend 0 is preserved and contributes 0 to the sum.
-const nullSafeSum = (values) => {
-  const valid = values?.filter(v => v !== null && v !== undefined);
-  if (!valid || valid?.length === 0) return null;
-  return valid?.reduce((a, b) => a + b, 0);
+// Goal-card actuals are cross-office totals: completeTotal reports a value only
+// when every selected office reported the measure (a true 0 counts), and
+// otherwise withholds it with its coverage ("n of m offices").
+const EMPTY_TOTAL = { value: null, covered: 0, expected: 0, complete: false };
+const totalLabel = (total, fmt) => {
+  if (total?.complete && total?.value !== null) return fmt(total.value);
+  if (!total?.expected) return 'N/A';
+  return fmtCoverage(total);
 };
 
 const buildChartData = (records, officeMap, metricFn) => {
@@ -127,10 +127,10 @@ const PerformanceTab = ({ dateRange, officeIds, offices }) => {
   const [loading, setLoading] = useState(true);
 
   // Stage 4B-2: Dentrix goal-card actuals — null until fetched
-  const [dentrixNetProduction, setDentrixNetProduction] = useState(null);
-  const [dentrixCollections, setDentrixCollections] = useState(null);
-  const [dentrixNewPatients, setDentrixNewPatients] = useState(null);
-  const [dentrixActivePatients, setDentrixActivePatients] = useState(null);
+  const [dentrixNetProduction, setDentrixNetProduction] = useState(EMPTY_TOTAL);
+  const [dentrixCollections, setDentrixCollections] = useState(EMPTY_TOTAL);
+  const [dentrixNewPatients, setDentrixNewPatients] = useState(EMPTY_TOTAL);
+  const [dentrixActivePatients, setDentrixActivePatients] = useState(EMPTY_TOTAL);
   // Track whether any office had a partial failure (for UI note)
   const [partialDataOffices, setPartialDataOffices] = useState([]);
 
@@ -140,10 +140,10 @@ const PerformanceTab = ({ dateRange, officeIds, offices }) => {
   const load = useCallback(async () => {
     setLoading(true);
     // Reset Dentrix actuals on each load
-    setDentrixNetProduction(null);
-    setDentrixCollections(null);
-    setDentrixNewPatients(null);
-    setDentrixActivePatients(null);
+    setDentrixNetProduction(EMPTY_TOTAL);
+    setDentrixCollections(EMPTY_TOTAL);
+    setDentrixNewPatients(EMPTY_TOTAL);
+    setDentrixActivePatients(EMPTY_TOTAL);
     setPartialDataOffices([]);
 
     try {
@@ -181,40 +181,39 @@ const PerformanceTab = ({ dateRange, officeIds, offices }) => {
             const collData = collResult?.status === 'fulfilled' ? collResult?.value : null;
             const patientsData = patientsResult?.status === 'fulfilled' ? patientsResult?.value : null;
 
+            // Strict: error or source:"unavailable" response, missing or malformed → null.
             return {
               officeId,
-              netProduction: prodData !== null ? safeNum(prodData?.netProduction) : null,
-              totalCollections: collData !== null ? safeNum(collData?.totalCollections) : null,
-              newPatients: patientsData !== null ? safeNum(patientsData?.newPatients) : null,
+              netProduction: reportAmount(prodData, 'netProduction'),
+              totalCollections: reportAmount(collData, 'totalCollections'),
+              newPatients: reportAmount(patientsData, 'newPatients'),
               // activePatients preferred; uniquePatients as confirmed alias only if activePatients missing
-              activePatients: patientsData !== null
-                ? (safeNum(patientsData?.activePatients) ?? safeNum(patientsData?.uniquePatients) ?? null)
-                : null,
+              activePatients: reportAmount(patientsData, 'activePatients') ?? reportAmount(patientsData, 'uniquePatients'),
             };
           })
         );
 
-        // Collect per-office results — track failed offices for partial-data note
-        const successfulActuals = [];
-        const failedOfficeIds = [];
-        officeActualResults?.forEach((result, idx) => {
-          if (result?.status === 'fulfilled' && result?.value) {
-            successfulActuals?.push(result?.value);
-          } else {
-            failedOfficeIds?.push(targetOfficeIds?.[idx]);
-          }
-        });
+        // One entry per selected office; a whole-office failure is an all-null entry.
+        const officeActuals = officeActualResults?.map((result, idx) => (
+          result?.status === 'fulfilled' && result?.value
+            ? result.value
+            : { officeId: targetOfficeIds?.[idx], netProduction: null, totalCollections: null, newPatients: null, activePatients: null }
+        ));
+        const expected = targetOfficeIds?.length ?? 0;
 
-        if (failedOfficeIds?.length > 0) {
-          setPartialDataOffices(failedOfficeIds);
+        // Offices missing any goal-card measure (failed, unavailable or absent).
+        const incompleteOfficeIds = officeActuals
+          ?.filter((o) => ['netProduction', 'totalCollections', 'newPatients', 'activePatients'].some((k) => o?.[k] === null))
+          ?.map((o) => o?.officeId);
+        if (incompleteOfficeIds?.length > 0) {
+          setPartialDataOffices(incompleteOfficeIds);
         }
 
-        // nullSafeSum: if all offices failed → null (N/A). If at least one succeeded → sum of non-null values.
-        // Do NOT use || 0 or ?? 0 — real backend 0 contributes 0 to the sum.
-        setDentrixNetProduction(nullSafeSum(successfulActuals?.map(o => o?.netProduction)));
-        setDentrixCollections(nullSafeSum(successfulActuals?.map(o => o?.totalCollections)));
-        setDentrixNewPatients(nullSafeSum(successfulActuals?.map(o => o?.newPatients)));
-        setDentrixActivePatients(nullSafeSum(successfulActuals?.map(o => o?.activePatients)));
+        // A goal-card total is shown only when every selected office reported it.
+        setDentrixNetProduction(completeTotal(officeActuals?.map(o => o?.netProduction), expected));
+        setDentrixCollections(completeTotal(officeActuals?.map(o => o?.totalCollections), expected));
+        setDentrixNewPatients(completeTotal(officeActuals?.map(o => o?.newPatients), expected));
+        setDentrixActivePatients(completeTotal(officeActuals?.map(o => o?.activePatients), expected));
       }
 
       // ── 12-month trend (Dentrix, already wired in Stage 3B) ─────────────────
@@ -233,12 +232,13 @@ const PerformanceTab = ({ dateRange, officeIds, offices }) => {
             ascendApi?.getProduction(mStart, mEnd, locationId)?.catch(() => null),
             ascendApi?.getCollections(mStart, mEnd, locationId)?.catch(() => null),
           ])?.then(([prod, coll]) => {
-            // Stage 3B: null-preserving — API failure → null. Real 0 preserved.
-            const netProd = prod !== null ? safeNum(prod?.netProduction) : null;
-            const grossProd = prod !== null ? safeNum(prod?.grossProduction) : null;
-            const collTotal = coll !== null ? safeNum(coll?.totalCollections) : null;
-            // V313: adjustments from Dentrix /v2/production/summary only — same field as Offices tab
-            const adjVal = prod !== null ? safeNum(prod?.adjustments) : null;
+            // Strict: failure, error or source:"unavailable" response, missing or malformed → null.
+            // A true 0 is preserved.
+            const netProd = reportAmount(prod, 'netProduction');
+            const grossProd = reportAmount(prod, 'grossProduction');
+            const collTotal = reportAmount(coll, 'totalCollections');
+            // V313: signed adjustments from Dentrix /v2/production/summary only — same rule as Offices tab
+            const adjVal = productionAdjustment(prod);
 
             return {
               report_year: year,
@@ -382,40 +382,40 @@ const PerformanceTab = ({ dateRange, officeIds, offices }) => {
       {/* Partial data warning — shown if one or more offices had API failures */}
       {partialDataOffices?.length > 0 && (
         <div className="bg-yellow-50 border border-yellow-200 rounded-lg px-4 py-2 text-xs text-yellow-800">
-          ⚠ Partial data: {partialDataOffices?.length} office(s) could not be fetched from Dentrix. Actuals reflect available offices only.
+          ⚠ Partial data: {partialDataOffices?.map((id) => officeMap?.[id] || resolveOfficeName(id))?.join(', ')} did not report every measure from Dentrix. Totals that need those offices are withheld; reported office values are shown below.
         </div>
       )}
       {/* Goal vs Actual Cards — Stage 4B-2: all actuals from Dentrix API */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <GoalCard
           title="Production"
-          actual={dentrixNetProduction}
+          actual={dentrixNetProduction?.complete ? dentrixNetProduction.value : null}
           goal={totalProdGoal}
-          actualLabel={dentrixNetProduction !== null ? fmtCurrency(dentrixNetProduction) : 'N/A'}
+          actualLabel={totalLabel(dentrixNetProduction, fmtCurrency)}
           goalLabel={fmtCurrency(totalProdGoal)}
           color="#0d9488"
         />
         <GoalCard
           title="Collections"
-          actual={dentrixCollections}
+          actual={dentrixCollections?.complete ? dentrixCollections.value : null}
           goal={totalCollGoal}
-          actualLabel={dentrixCollections !== null ? fmtCurrency(dentrixCollections) : 'N/A'}
+          actualLabel={totalLabel(dentrixCollections, fmtCurrency)}
           goalLabel={totalCollGoal !== null ? fmtCurrency(totalCollGoal) : 'N/A'}
           color="#4f46e5"
         />
         <GoalCard
           title="New Patients"
-          actual={dentrixNewPatients}
+          actual={dentrixNewPatients?.complete ? dentrixNewPatients.value : null}
           goal={totalNpGoal}
-          actualLabel={dentrixNewPatients !== null ? fmtNum(dentrixNewPatients) : 'N/A'}
+          actualLabel={totalLabel(dentrixNewPatients, fmtNum)}
           goalLabel={fmtNum(totalNpGoal)}
           color="#f59e0b"
         />
         <GoalCard
           title="Active Patients"
-          actual={dentrixActivePatients}
+          actual={dentrixActivePatients?.complete ? dentrixActivePatients.value : null}
           goal={0}
-          actualLabel={dentrixActivePatients !== null ? fmtNum(dentrixActivePatients) : 'N/A'}
+          actualLabel={totalLabel(dentrixActivePatients, fmtNum)}
           goalLabel="—"
           color="#8b5cf6"
         />
