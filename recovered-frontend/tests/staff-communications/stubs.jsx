@@ -10,6 +10,17 @@ export const supabase = {
     getSession: async () => { g().calls.push('getSession'); return { data: { session: null } }; },
     onAuthStateChange: () => { g().calls.push('onAuthStateChange'); return { data: { subscription: { unsubscribe() {} } } }; },
   },
-  from: () => { throw new Error('no database access in this test'); },
+  // Chainable read-only query stub: records each query; answers from g().db.
+  from: (table) => {
+    const q = { table, filters: [] };
+    const chain = {
+      select: (cols) => { q.select = cols; return chain; },
+      eq: (k, v) => { q.filters.push(['eq', k, v]); return chain; },
+      in: (k, v) => { q.filters.push(['in', k, [...v]]); return chain; },
+      order: () => chain,
+      then: (resolve, reject) => { g().calls.push(q); return Promise.resolve(g().db(q)).then(resolve, reject); },
+    };
+    return chain;
+  },
 };
 export default {};

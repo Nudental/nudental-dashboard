@@ -30,9 +30,4 @@ const OFFICE_KEYS = {
   '1c719b5b-fd77-4da8-a1b9-2209f1cea63e': 'barnegat',
 };
 
-// The one office an 'assigned' user may see: their selected office, only when
-// it is in their own accessible list and maps to a known portal office.
-export function assignedCommunicationsOffice(selectedOfficeId, offices) {
-  if (!selectedOfficeId || !Array.isArray(offices) || !offices.some(o => o?.id === selectedOfficeId)) return null;
-  return OFFICE_KEYS[selectedOfficeId] || null;
-}
+export const communicationsOfficeKey = (officeId) => OFFICE_KEYS[officeId] || null;
