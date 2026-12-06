@@ -19,6 +19,9 @@ The QA database and reporting checks used synthetic office-day data. The scoped 
 
 The hosted QA database also accepted both candidate function bodies and their inverse in a rolled-back transaction. An independent second request verified both original fingerprints and anonymous access restrictions. See [the hosted catalog rehearsal](hosted-catalog-rehearsal.json).
 
+### Producer release hold from caller review
+
+The batch caller records failures and subsequently checks for missing reports. At the reviewed source hash, its missing-placeholder scan runs independently of the failed-message set. A received email with contradictory office identifiers can therefore be withheld correctly by the proposed producer and still leave an office-day eligible for a missing placeholder. The 28 producer checks cover the individual ingestion and placeholder functions. Production use requires an end-to-end batch test covering the immediate missing scan, a later retry, resolution of the two affected office-days, and prevention of unintended notifications. Historical rows require a separate reconciliation decision.
 ## Identity-conflict ledger (follow-up candidate)
 
 An email whose office identifiers disagree is a disputed receipt, not a missing report. The existing staging table holds it as a durable ledger, so retries and the missing-placeholder scan can see it. Nothing is replayed automatically and no historical row is inferred or changed.
