@@ -167,7 +167,7 @@ const DateRangeDropdown = ({ value, customStartDate, customEndDate, onChange, on
 
 // ─── Location Multi-Select ────────────────────────────────────────────────────
 
-const LocationDropdown = ({ offices, selectedIds, onChange }) => {
+const LocationDropdown = ({ offices, selectedIds, onChange, allowAllLocations = true }) => {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [pending, setPending] = useState(Array.isArray(selectedIds) ? selectedIds : []);
@@ -184,6 +184,19 @@ const LocationDropdown = ({ offices, selectedIds, onChange }) => {
   const safeOffices = Array.isArray(offices) ? offices : [];
   const filtered = safeOffices?.filter(o => o?.name?.toLowerCase()?.includes(search?.toLowerCase()));
 
+  // Locked single-office scoped view: show the assigned office name only, never "All Locations".
+  if (!allowAllLocations && safeOffices.length === 1) {
+    return (
+      <div
+        className="flex items-center gap-2 px-3 py-2 min-h-[40px] text-sm border border-border rounded-lg bg-muted/40 text-foreground whitespace-nowrap"
+        data-testid="locked-office-indicator"
+      >
+        <Icon name="Building2" size={15} className="text-muted-foreground flex-shrink-0" />
+        <span className="font-medium">{safeOffices[0]?.name || 'Assigned Office'}</span>
+      </div>
+    );
+  }
+
   const toggleOffice = (id) => {
     setPending(prev => {
       const safe = Array.isArray(prev) ? prev : [];
@@ -192,16 +205,23 @@ const LocationDropdown = ({ offices, selectedIds, onChange }) => {
   };
 
   const toggleAll = () => {
-    if (pending?.length === safeOffices?.length) setPending([]);
-    else setPending(safeOffices?.map(o => o?.id));
+    if (pending?.length === safeOffices?.length) {
+      if (allowAllLocations) setPending([]);
+    } else {
+      setPending(safeOffices?.map(o => o?.id));
+    }
   };
 
-  const handleApply = () => { onChange(pending); setOpen(false); };
+  const handleApply = () => {
+    if (!allowAllLocations && (!Array.isArray(pending) || pending.length === 0)) return;
+    onChange(pending);
+    setOpen(false);
+  };
   const handleCancel = () => { setPending(Array.isArray(selectedIds) ? selectedIds : []); setOpen(false); };
 
   const safePending = Array.isArray(pending) ? pending : [];
   const label = safePending?.length === 0
-    ? 'All Locations'
+    ? (allowAllLocations ? 'All Locations' : `${safeOffices.length} Locations`)
     : safePending?.length === 1
       ? safeOffices?.find(o => o?.id === safePending?.[0])?.name || '1 Location'
       : `${safePending?.length} Locations`;
@@ -234,10 +254,14 @@ const LocationDropdown = ({ offices, selectedIds, onChange }) => {
               </div>
             </div>
             <div className="flex items-center justify-between px-3 py-1.5 border-b border-border bg-muted/40">
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">All Locations</span>
-              <button onClick={toggleAll} className="text-xs text-primary font-medium hover:underline">
-                {safePending?.length === safeOffices?.length ? 'Clear' : 'All'}
-              </button>
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                {allowAllLocations ? 'All Locations' : 'Assigned Locations'}
+              </span>
+              {(allowAllLocations || safePending?.length !== safeOffices?.length) && (
+                <button onClick={toggleAll} className="text-xs text-primary font-medium hover:underline">
+                  {safePending?.length === safeOffices?.length ? 'Clear' : 'All'}
+                </button>
+              )}
             </div>
             <div className="max-h-52 overflow-y-auto py-1">
               {filtered?.length === 0 ? (
@@ -580,12 +604,21 @@ const buildSafeFilters = ({
  *     (no badge, no "CDT wiring pending", no "Coming Soon")
  *     Service Category is handled inside the Specialty tab only.
  */
-const GlobalFilterBar = ({ offices = [], filters = {}, onFiltersChange, disableLineOfBusiness = false, allowProviderType = true }) => {
+const GlobalFilterBar = ({ offices = [], filters = {}, onFiltersChange, disableLineOfBusiness = false, allowProviderType = true, allowAllLocations = true }) => {
   // V241: safe extraction with defaults
   const safeOffices = Array.isArray(offices) ? offices : [];
+  const clampScopedOffices = useCallback((ids) => {
+    const safe = Array.isArray(ids) ? ids.filter(Boolean) : [];
+    if (allowAllLocations) return safe;
+    const allowedIds = safeOffices.map(o => o?.id).filter(Boolean);
+    if (!allowedIds.length) return [];
+    const allowedSet = new Set(allowedIds);
+    const filtered = safe.filter(id => allowedSet.has(id));
+    return filtered.length > 0 ? filtered : allowedIds;
+  }, [allowAllLocations, safeOffices]);
 
   const datePreset = filters?.datePreset || 'last_month';
-  const selectedOfficeIds = Array.isArray(filters?.selectedOfficeIds) ? filters?.selectedOfficeIds : [];
+  const selectedOfficeIds = clampScopedOffices(filters?.selectedOfficeIds);
   // lineOfBusiness: normalize scalar → array
   const rawLOB = filters?.lineOfBusiness;
   const lineOfBusiness = Array.isArray(rawLOB) ? rawLOB : (typeof rawLOB === 'string' && rawLOB ? [rawLOB] : []);
@@ -648,7 +681,7 @@ const GlobalFilterBar = ({ offices = [], filters = {}, onFiltersChange, disableL
   }, [pendingOffices, pendingLOB, pendingViewBy, onFiltersChange]);
 
   const handleOfficesChange = useCallback((val) => {
-    const safeVal = Array.isArray(val) ? val : [];
+    const safeVal = clampScopedOffices(val);
     setPendingOffices(safeVal);
     setDirty(false);
     onFiltersChange?.(buildSafeFilters({
@@ -659,7 +692,7 @@ const GlobalFilterBar = ({ offices = [], filters = {}, onFiltersChange, disableL
       customStartDate: pendingCustomStart,
       customEndDate: pendingCustomEnd,
     }));
-  }, [pendingDate, pendingLOB, pendingViewBy, pendingCustomStart, pendingCustomEnd, onFiltersChange]);
+  }, [pendingDate, pendingLOB, pendingViewBy, pendingCustomStart, pendingCustomEnd, onFiltersChange, clampScopedOffices]);
 
   const handleViewByChange = useCallback((val) => {
     val = allowProviderType ? val : 'location';
@@ -705,7 +738,7 @@ const GlobalFilterBar = ({ offices = [], filters = {}, onFiltersChange, disableL
       }
       const next = buildSafeFilters({
         datePreset: presetFilters?.datePreset || 'last_month',
-        selectedOfficeIds: presetFilters?.selectedOfficeIds || [],
+        selectedOfficeIds: clampScopedOffices(presetFilters?.selectedOfficeIds || []),
         lineOfBusiness: presetFilters?.lineOfBusiness || [],
         viewBy: allowProviderType ? (presetFilters?.viewBy || 'location') : 'location',
         customStartDate: presetFilters?.customStartDate || null,
@@ -739,6 +772,7 @@ const GlobalFilterBar = ({ offices = [], filters = {}, onFiltersChange, disableL
         offices={safeOffices}
         selectedIds={pendingOffices}
         onChange={handleOfficesChange}
+        allowAllLocations={allowAllLocations}
       />
       {/* Line of Business slot:
           disableLineOfBusiness={true} → render nothing.

@@ -58,6 +58,7 @@ function makePlugin({ realPermsFile = null } = {}) {
         }
         if (/contexts\/AuthContext$/.test(a.path)) return { path: 'auth-ext', namespace: 'ext' };
         if (/lib\/supabase$/.test(a.path)) return { path: realPermsFile ? 'supa-real17' : 'supa-ext', namespace: 'ext' };
+        if (/kpiOfficeScope$/.test(a.path)) return { path: 'kpi-scope-ext', namespace: 'ext' };
         if (EXPLICIT.test(a.path)) return { path: stubs };
         if (a.importer === gate || a.importer === scorecardFile || a.importer === realPermsFile || a.kind === 'entry-point') return undefined;
         if (!a.path.startsWith('.')) return undefined;
@@ -97,6 +98,18 @@ function makePlugin({ realPermsFile = null } = {}) {
         if (a.path === 'supa-real17') {
           return {
             contents: `export const supabase = { from: (t) => globalThis.__real17Supa.from(t) };`,
+            loader: 'js',
+          };
+        }
+        if (a.path === 'kpi-scope-ext') {
+          return {
+            contents: `export const BROAD_KPI_OFFICE_ROLES = ['super_admin', 'admin', 'regional_manager', 'regional_clinical_manager'];
+            export const clampKpiOfficeSelection = (ids, offices, scoped) => (scoped ? (ids?.length ? ids : offices.map((o) => o.id)) : (ids || []));
+            export const resolveKpiOfficeScope = async (profile) => {
+              globalThis.__gate.calls.push('./kpiOfficeScope:resolveKpiOfficeScope');
+              const broad = BROAD_KPI_OFFICE_ROLES.includes(profile?.role);
+              return { isOfficeScoped: !broad, offices: [{ id: '54626997-57c2-4934-8743-1dabb4d176f4', name: 'Brick' }] };
+            };`,
             loader: 'js',
           };
         }

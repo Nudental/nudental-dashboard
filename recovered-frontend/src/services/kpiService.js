@@ -168,10 +168,82 @@ export const fetchKpiOffices = async () => {
   const { data, error } = await supabase
     ?.from('offices')
     ?.select('id, name')
+    ?.eq('is_active', true)
     ?.order('name', { ascending: true });
   if (error) throw error;
   return data || [];
 };
+
+// Resolve explicit Dentrix-mapped office UUIDs for scoped KPI queries.
+// When requireExplicitOffices is true (or non-empty officeIds are passed),
+// returns only verified Dentrix-mapped UUIDs and never falls back to all-office.
+const resolveExplicitOfficeUUIDs = (officeIds = [], requireExplicitOffices = false) => {
+  const raw = Array.isArray(officeIds) ? officeIds.filter((id) => typeof id === 'string' && id) : [];
+  if (raw.length === 0) {
+    return { allOffices: !requireExplicitOffices, uuids: [] };
+  }
+  const valid = [...new Set(raw.filter((uid) => Boolean(getLocationIdByOfficeId(uid))))];
+  return { allOffices: false, uuids: valid };
+};
+
+const sumCompleteNullable = (values) => {
+  if (!values.length || values.some((v) => v === null || v === undefined || !Number.isFinite(v))) {
+    return null;
+  }
+  return values.reduce((a, b) => a + b, 0);
+};
+
+const emptyKpiSummary = (hasApiFailure = false) => ({
+  production: null,
+  grossProduction: null,
+  netProduction: null,
+  collections: null,
+  collectionPct: null,
+  newPatients: null,
+  activePatients: null,
+  uniquePatients: null,
+  brokenAppointments: null,
+  apptBroken: null,
+  apptNoShow: null,
+  apptCancelled: null,
+  apptCancelledByOffice: null,
+  apptCompleted: null,
+  apptTotalScheduled: null,
+  brokenAppts: null,
+  tarPct: null,
+  tarData: {
+    endpointAvailable: false,
+    completionRateByCount: null,
+    completionRateByValue: null,
+    plannedCount: null,
+    completedCount: null,
+    plannedValue: null,
+    completedValue: null,
+    isMature: null,
+    warnings: [],
+    byOffice: [],
+    completionWindowDays: 90,
+  },
+  avgProdPerVisit: null,
+  adjustments: {
+    totalProductionAdjustments: null,
+    total: null,
+    writeOffs: null,
+    writeOffsCount: null,
+    chargeAdjustments: null,
+    chargeAdjustmentsCount: null,
+    creditAdjustments: null,
+    insuranceAdjustments: null,
+    discounts: null,
+    voidedCount: null,
+    totalNetAdjustments: null,
+    endpointAvailable: false,
+    grossToNetDiff: null,
+  },
+  endpointFailures: {},
+  coreEndpointsFailed: [],
+  hasApiFailure,
+});
 
 // ─── Fetch Appointments Summary ───────────────────────────────────────────────
 
@@ -194,7 +266,113 @@ export const fetchAppointmentsSummary = async ({ startDate, endDate, locationId 
 
 // ─── Fetch KPI Summary (aggregated for period + offices) ─────────────────────
 
-export const fetchKpiSummary = async ({ startYear, startMonth, endYear, endMonth, officeIds = [] }) => {
+export const fetchKpiSummary = async ({ startYear, startMonth, endYear, endMonth, officeIds = [], requireExplicitOffices = false }) => {
+  const resolved = resolveExplicitOfficeUUIDs(officeIds, requireExplicitOffices);
+  if (!resolved.allOffices && resolved.uuids.length === 0) {
+    return emptyKpiSummary(false);
+  }
+
+  // Multi-office explicit selection (2+ specific offices): query each office
+  // with its own Dentrix locationId/officeId and aggregate without ever
+  // issuing an unscoped all-office request.
+  if (!resolved.allOffices && resolved.uuids.length > 1) {
+    const perOffice = await Promise.all(
+      resolved.uuids.map((uid) => fetchKpiSummary({ startYear, startMonth, endYear, endMonth, officeIds: [uid], requireExplicitOffices: true }))
+    );
+    const grossProduction = sumCompleteNullable(perOffice.map((o) => o?.grossProduction));
+    const netProduction = sumCompleteNullable(perOffice.map((o) => o?.netProduction));
+    const collections = sumCompleteNullable(perOffice.map((o) => o?.collections));
+    const newPatients = sumCompleteNullable(perOffice.map((o) => o?.newPatients));
+    const activePatients = sumCompleteNullable(perOffice.map((o) => o?.activePatients));
+    const uniquePatients = sumCompleteNullable(perOffice.map((o) => o?.uniquePatients));
+    const brokenAppointments = sumCompleteNullable(perOffice.map((o) => o?.brokenAppointments));
+    const apptBroken = sumCompleteNullable(perOffice.map((o) => o?.apptBroken));
+    const apptNoShow = sumCompleteNullable(perOffice.map((o) => o?.apptNoShow));
+    const apptCancelled = sumCompleteNullable(perOffice.map((o) => o?.apptCancelled));
+    const apptCancelledByOffice = sumCompleteNullable(perOffice.map((o) => o?.apptCancelledByOffice));
+    const apptCompleted = sumCompleteNullable(perOffice.map((o) => o?.apptCompleted));
+    const apptTotalScheduled = sumCompleteNullable(perOffice.map((o) => o?.apptTotalScheduled));
+    const collectionPct = netProduction != null && netProduction > 0 && collections != null
+      ? (Math.abs(collections) / Math.abs(netProduction)) * 100
+      : null;
+    const avgProdPerVisit = netProduction != null && apptCompleted != null && apptCompleted > 0
+      ? safeDivide(netProduction, apptCompleted)
+      : null;
+    const tarPlannedValue = sumCompleteNullable(perOffice.map((o) => o?.tarData?.plannedValue));
+    const tarCompletedValue = sumCompleteNullable(perOffice.map((o) => o?.tarData?.completedValue));
+    const tarPlannedCount = sumCompleteNullable(perOffice.map((o) => o?.tarData?.plannedCount));
+    const tarCompletedCount = sumCompleteNullable(perOffice.map((o) => o?.tarData?.completedCount));
+    const tarPct = tarPlannedValue != null && tarPlannedValue > 0 && tarCompletedValue != null
+      ? (tarCompletedValue / tarPlannedValue) * 100
+      : null;
+    const tarByCount = tarPlannedCount != null && tarPlannedCount > 0 && tarCompletedCount != null
+      ? (tarCompletedCount / tarPlannedCount) * 100
+      : null;
+    const adjustmentsAvailable = perOffice.every((o) => o?.adjustments?.endpointAvailable);
+    const totalProductionAdjustments = adjustmentsAvailable ? sumCompleteNullable(perOffice.map((o) => o?.adjustments?.totalProductionAdjustments)) : null;
+    const writeOffs = adjustmentsAvailable ? sumCompleteNullable(perOffice.map((o) => o?.adjustments?.writeOffs)) : null;
+    const writeOffsCount = adjustmentsAvailable ? sumCompleteNullable(perOffice.map((o) => o?.adjustments?.writeOffsCount)) : null;
+    const chargeAdjustments = adjustmentsAvailable ? sumCompleteNullable(perOffice.map((o) => o?.adjustments?.chargeAdjustments)) : null;
+    const chargeAdjustmentsCount = adjustmentsAvailable ? sumCompleteNullable(perOffice.map((o) => o?.adjustments?.chargeAdjustmentsCount)) : null;
+    const creditAdjustments = adjustmentsAvailable ? sumCompleteNullable(perOffice.map((o) => o?.adjustments?.creditAdjustments)) : null;
+    const insuranceAdjustments = adjustmentsAvailable ? sumCompleteNullable(perOffice.map((o) => o?.adjustments?.insuranceAdjustments)) : null;
+    const discounts = adjustmentsAvailable ? sumCompleteNullable(perOffice.map((o) => o?.adjustments?.discounts)) : null;
+    const voidedCount = adjustmentsAvailable ? sumCompleteNullable(perOffice.map((o) => o?.adjustments?.voidedCount)) : null;
+    const totalNetAdjustments = adjustmentsAvailable ? sumCompleteNullable(perOffice.map((o) => o?.adjustments?.totalNetAdjustments)) : null;
+    const coreEndpointsFailed = [...new Set(perOffice.flatMap((o) => o?.coreEndpointsFailed || []))];
+    return {
+      production: netProduction,
+      grossProduction,
+      netProduction,
+      collections,
+      collectionPct,
+      newPatients,
+      activePatients,
+      uniquePatients,
+      brokenAppointments,
+      apptBroken,
+      apptNoShow,
+      apptCancelled,
+      apptCancelledByOffice,
+      apptCompleted,
+      apptTotalScheduled,
+      brokenAppts: brokenAppointments,
+      tarPct,
+      tarData: {
+        endpointAvailable: perOffice.every((o) => o?.tarData?.endpointAvailable),
+        completionRateByValue: tarPct,
+        completionRateByCount: tarByCount,
+        plannedCount: tarPlannedCount,
+        completedCount: tarCompletedCount,
+        plannedValue: tarPlannedValue,
+        completedValue: tarCompletedValue,
+        isMature: perOffice.every((o) => o?.tarData?.isMature === true) ? true : null,
+        warnings: [...new Set(perOffice.flatMap((o) => o?.tarData?.warnings || []))],
+        byOffice: perOffice.flatMap((o) => o?.tarData?.byOffice || []),
+        completionWindowDays: 90,
+      },
+      avgProdPerVisit,
+      adjustments: {
+        totalProductionAdjustments,
+        total: totalProductionAdjustments,
+        writeOffs,
+        writeOffsCount,
+        chargeAdjustments,
+        chargeAdjustmentsCount,
+        creditAdjustments,
+        insuranceAdjustments,
+        discounts,
+        voidedCount,
+        totalNetAdjustments,
+        endpointAvailable: adjustmentsAvailable,
+        grossToNetDiff: (grossProduction != null && netProduction != null) ? grossProduction - netProduction : null,
+      },
+      endpointFailures: Object.assign({}, ...perOffice.map((o) => o?.endpointFailures || {})),
+      coreEndpointsFailed,
+      hasApiFailure: coreEndpointsFailed.length > 0,
+    };
+  }
+
   // Build ISO date strings for the middleware API
   const startDate = `${startYear}-${String(startMonth)?.padStart(2, '0')}-01`;
   const lastDay = new Date(endYear, endMonth, 0)?.getDate();
@@ -202,9 +380,9 @@ export const fetchKpiSummary = async ({ startYear, startMonth, endYear, endMonth
 
   // locationId: resolve Dentrix locationId from Supabase office UUID
   // NEVER pass raw Supabase UUID as locationId — middleware rejects it
-  const locationId = officeIds?.length === 1 ? getLocationIdByOfficeId(officeIds?.[0]) : null;
-  const singleOfficeUUID = officeIds?.length === 1 ? officeIds?.[0] : null;
-  const isAllOffices = officeIds?.length !== 1;
+  const singleOfficeUUID = !resolved.allOffices ? resolved.uuids[0] : null;
+  const locationId = singleOfficeUUID ? getLocationIdByOfficeId(singleOfficeUUID) : null;
+  const isAllOffices = resolved.allOffices;
 
   // V729B: Track per-endpoint failure types for UI error state
   const endpointFailures = {};
@@ -475,10 +653,15 @@ export const fetchKpiSummary = async ({ startYear, startMonth, endYear, endMonth
 // ─── Fetch Sparkline Data (last 6 months, grouped by month) ──────────────────
 // V312 — PATCH 2: Rewired from monthly_executive_analytics to Dentrix FastAPI endpoints.
 
-export const fetchSparklineData = async ({ officeIds = [] }) => {
-  const months = getLastNMonths(6);
+export const fetchSparklineData = async ({ officeIds = [], requireExplicitOffices = false }) => {
+  const resolved = resolveExplicitOfficeUUIDs(officeIds, requireExplicitOffices);
+  if (!resolved.allOffices && resolved.uuids.length === 0) return [];
 
-  const locationId = officeIds?.length === 1 ? getLocationIdByOfficeId(officeIds?.[0]) : null;
+  const months = getLastNMonths(6);
+  const locationIds = resolved.allOffices
+    ? [null]
+    : resolved.uuids.map((uid) => getLocationIdByOfficeId(uid)).filter(Boolean);
+  if (locationIds.length === 0) return [];
 
   const monthResults = await Promise.allSettled(
     months?.map(async (m) => {
@@ -486,20 +669,29 @@ export const fetchSparklineData = async ({ officeIds = [] }) => {
       const lastDay = new Date(m?.year, m?.month, 0)?.getDate();
       const endDate = `${m?.year}-${String(m?.month)?.padStart(2, '0')}-${String(lastDay)?.padStart(2, '0')}`;
 
-      const [prodResult, collResult, patientsResult] = await Promise.allSettled([
-        ascendApi?.getProduction(startDate, endDate, locationId),
-        ascendApi?.getCollections(startDate, endDate, locationId),
-        ascendApi?.getPatients(startDate, endDate, locationId),
-      ]);
+      const perLoc = await Promise.all(
+        locationIds.map(async (locId) => {
+          const [prodResult, collResult, patientsResult] = await Promise.allSettled([
+            ascendApi?.getProduction(startDate, endDate, locId),
+            ascendApi?.getCollections(startDate, endDate, locId),
+            ascendApi?.getPatients(startDate, endDate, locId),
+          ]);
+          const prodData = prodResult?.status === 'fulfilled' ? prodResult?.value : null;
+          const collData = collResult?.status === 'fulfilled' ? collResult?.value : null;
+          const patientsData = patientsResult?.status === 'fulfilled' ? patientsResult?.value : null;
+          return {
+            netProd: parseApiField(prodData?.netProduction) ?? parseApiField(prodData?.net_production),
+            totalColl: parseApiField(collData?.totalCollections),
+            newPats: parseApiField(patientsData?.newPatients),
+            activePats: parseApiField(patientsData?.activePatients) ?? parseApiField(patientsData?.uniquePatients),
+          };
+        })
+      );
 
-      const prodData = prodResult?.status === 'fulfilled' ? prodResult?.value : null;
-      const collData = collResult?.status === 'fulfilled' ? collResult?.value : null;
-      const patientsData = patientsResult?.status === 'fulfilled' ? patientsResult?.value : null;
-
-      const netProd = parseApiField(prodData?.netProduction) ?? parseApiField(prodData?.net_production);
-      const totalColl = parseApiField(collData?.totalCollections);
-      const newPats = parseApiField(patientsData?.newPatients);
-      const activePats = parseApiField(patientsData?.activePatients) ?? parseApiField(patientsData?.uniquePatients);
+      const netProd = locationIds.length === 1 ? perLoc[0].netProd : sumCompleteNullable(perLoc.map((x) => x.netProd));
+      const totalColl = locationIds.length === 1 ? perLoc[0].totalColl : sumCompleteNullable(perLoc.map((x) => x.totalColl));
+      const newPats = locationIds.length === 1 ? perLoc[0].newPats : sumCompleteNullable(perLoc.map((x) => x.newPats));
+      const activePats = locationIds.length === 1 ? perLoc[0].activePats : sumCompleteNullable(perLoc.map((x) => x.activePats));
 
       const collectionPct = (netProd !== null && netProd > 0 && totalColl !== null)
         ? (Math.abs(totalColl) / Math.abs(netProd)) * 100
@@ -542,7 +734,10 @@ export const fetchSparklineData = async ({ officeIds = [] }) => {
 
 // ─── Fetch Goal vs Actual Table (per office) ──────────────────────────────────
 
-export const fetchGoalVsActual = async ({ startYear, startMonth, endYear, endMonth, officeIds = [] }) => {
+export const fetchGoalVsActual = async ({ startYear, startMonth, endYear, endMonth, officeIds = [], requireExplicitOffices = false }) => {
+  const resolved = resolveExplicitOfficeUUIDs(officeIds, requireExplicitOffices);
+  if (!resolved.allOffices && resolved.uuids.length === 0) return [];
+
   const startDate = `${startYear}-${String(startMonth)?.padStart(2, '0')}-01`;
   const lastDay = new Date(endYear, endMonth, 0)?.getDate();
   const endDate = `${endYear}-${String(endMonth)?.padStart(2, '0')}-${String(lastDay)?.padStart(2, '0')}`;
@@ -594,10 +789,14 @@ export const fetchGoalVsActual = async ({ startYear, startMonth, endYear, endMon
     goalsFailureType = 'session_not_ready';
     console.warn('[fetchGoalVsActual] Skipping office_goals query — session not ready');
   } else {
-    const result = await supabase
+    let goalsQuery = supabase
       ?.from('office_goals')
       ?.select('office_id, month_year, production_goal, collections_goal, new_patients_goal, monthly_target')
       ?.in('month_year', monthYears);
+    if (!resolved.allOffices) {
+      goalsQuery = goalsQuery?.in('office_id', resolved.uuids);
+    }
+    const result = await goalsQuery;
     goalsData = result?.data;
     goalsError = result?.error;
 
@@ -644,11 +843,13 @@ export const fetchGoalVsActual = async ({ startYear, startMonth, endYear, endMon
     '1c719b5b-fd77-4da8-a1b9-2209f1cea63e': 'Barnegat',
   };
 
-  const targetUUIDs = officeIds?.length > 0
-    ? officeIds?.filter((uid) => OFFICE_UUID_TO_LOCATION?.[uid])
-    : Object.keys(OFFICE_UUID_TO_LOCATION);
+  const targetUUIDs = resolved.allOffices
+    ? Object.keys(OFFICE_UUID_TO_LOCATION)
+    : resolved.uuids.filter((uid) => OFFICE_UUID_TO_LOCATION?.[uid]);
 
-  const isAllOffices = officeIds?.length !== 1;
+  if (targetUUIDs.length === 0) return [];
+
+  const isAllOffices = resolved.allOffices;
 
   const [officeActuals, tarResult] = await Promise.all([
     Promise.allSettled(
@@ -684,15 +885,45 @@ export const fetchGoalVsActual = async ({ startYear, startMonth, endYear, endMon
         }
       })
     ),
-    fetchTreatmentPlanCompletion({
-      ...(isAllOffices ? { allOffices: true } : { officeId: targetUUIDs?.[0] }),
-      plannedStartDate: startDate,
-      plannedEndDate: endDate,
-      completionWindowDays: 90,
-    })?.catch((err) => {
-      console.warn('[fetchGoalVsActual] TAR endpoint error:', err);
-      return null;
-    }),
+    isAllOffices
+      ? fetchTreatmentPlanCompletion({
+          allOffices: true,
+          plannedStartDate: startDate,
+          plannedEndDate: endDate,
+          completionWindowDays: 90,
+        })?.catch((err) => {
+          console.warn('[fetchGoalVsActual] TAR endpoint error:', err);
+          return null;
+        })
+      : Promise.all(
+          targetUUIDs.map((uid) =>
+            fetchTreatmentPlanCompletion({
+              officeId: uid,
+              plannedStartDate: startDate,
+              plannedEndDate: endDate,
+              completionWindowDays: 90,
+            })
+              ?.then((res) => ({ uid, res }))
+              ?.catch((err) => {
+                console.warn('[fetchGoalVsActual] TAR endpoint error:', err);
+                return { uid, res: null };
+              })
+          )
+        ).then((entries) => {
+          const byOffice = [];
+          entries.forEach(({ uid, res }) => {
+            if (!res) return;
+            if (Array.isArray(res?.by_office) && res.by_office.length > 0) {
+              byOffice.push(...res.by_office);
+            } else {
+              const rate = parseApiField(res?.summary?.completion_rate_by_value ?? res?.completion_rate_by_value);
+              if (rate !== null) byOffice.push({ office_id: uid, completion_rate_by_value: rate });
+            }
+          });
+          return entries.length === 1 && entries[0]?.res
+            ? { ...entries[0].res, by_office: byOffice.length ? byOffice : entries[0].res?.by_office }
+            : { by_office: byOffice, summary: null };
+        }),
   ]);
 
   const tarRaw = tarResult;
@@ -799,7 +1030,12 @@ export const fetchGoalVsActual = async ({ startYear, startMonth, endYear, endMon
 // netProduction only — no grossProduction fallback.
 // Missing months show null (chart gap), not fake $0.
 
-export const fetchTrendDataPerOffice = async ({ officeIds = [] }) => {
+export const fetchTrendDataPerOffice = async ({ officeIds = [], requireExplicitOffices = false }) => {
+  const resolved = resolveExplicitOfficeUUIDs(officeIds, requireExplicitOffices);
+  if (!resolved.allOffices && resolved.uuids.length === 0) {
+    return { chartData: [], officeNames: [] };
+  }
+
   const months = getLastNMonths(6);
 
   const OFFICE_UUID_TO_LOCATION_TREND = {
@@ -815,29 +1051,63 @@ export const fetchTrendDataPerOffice = async ({ officeIds = [] }) => {
     '1c719b5b-fd77-4da8-a1b9-2209f1cea63e': 'Barnegat',
   };
 
-  const targetUUIDs = officeIds?.length > 0
-    ? officeIds?.filter((uid) => OFFICE_UUID_TO_LOCATION_TREND?.[uid])
-    : Object.keys(OFFICE_UUID_TO_LOCATION_TREND);
+  const targetUUIDs = resolved.allOffices
+    ? Object.keys(OFFICE_UUID_TO_LOCATION_TREND)
+    : resolved.uuids.filter((uid) => OFFICE_UUID_TO_LOCATION_TREND?.[uid]);
+
+  if (targetUUIDs.length === 0) return { chartData: [], officeNames: [] };
 
   // Use office names as chart keys (no raw UUIDs in chart data)
   const officeNames = targetUUIDs?.map((uid) => OFFICE_UUID_TO_NAME_TREND?.[uid] || uid);
 
-  // V731B: Fetch per-month TAR data for all 6 months in parallel (all-offices mode).
-  // Uses allOffices=true so no locationId needed — one call per month.
-  // Yabezy confirmed 6 calls ~2.5s total — acceptable without caching.
+  // V731B: Fetch per-month TAR data scoped to selected offices when explicit
+  // offices are provided (never allOffices:true for scoped managers).
   const tarMonthFetches = await Promise.allSettled(
     months?.map(async (m) => {
       const startDate = `${m?.year}-${String(m?.month)?.padStart(2, '0')}-01`;
       const lastDay = new Date(m?.year, m?.month, 0)?.getDate();
       const endDate = `${m?.year}-${String(m?.month)?.padStart(2, '0')}-${String(lastDay)?.padStart(2, '0')}`;
       try {
-        const result = await fetchTreatmentPlanCompletion({
-          allOffices: true,
-          plannedStartDate: startDate,
-          plannedEndDate: endDate,
-          completionWindowDays: 90,
-        });
-        return { year: m?.year, month: m?.month, result };
+        if (resolved.allOffices) {
+          const result = await fetchTreatmentPlanCompletion({
+            allOffices: true,
+            plannedStartDate: startDate,
+            plannedEndDate: endDate,
+            completionWindowDays: 90,
+          });
+          return { year: m?.year, month: m?.month, result };
+        }
+        if (targetUUIDs.length === 1) {
+          const result = await fetchTreatmentPlanCompletion({
+            officeId: targetUUIDs[0],
+            plannedStartDate: startDate,
+            plannedEndDate: endDate,
+            completionWindowDays: 90,
+          });
+          return { year: m?.year, month: m?.month, result };
+        }
+        const perOfficeTar = await Promise.all(
+          targetUUIDs.map((uid) =>
+            fetchTreatmentPlanCompletion({
+              officeId: uid,
+              plannedStartDate: startDate,
+              plannedEndDate: endDate,
+              completionWindowDays: 90,
+            }).catch(() => null)
+          )
+        );
+        const planned = sumCompleteNullable(perOfficeTar.map((r) => parseApiField(r?.summary?.planned_value ?? r?.planned_value)));
+        const completed = sumCompleteNullable(perOfficeTar.map((r) => parseApiField(r?.summary?.completed_value ?? r?.completed_value)));
+        const rate = planned != null && planned > 0 && completed != null ? completed / planned : null;
+        return {
+          year: m?.year,
+          month: m?.month,
+          result: {
+            summary: { completion_rate_by_value: rate },
+            maturity: { is_mature: perOfficeTar.every((r) => (r?.maturity?.is_mature ?? r?.is_mature) === true) },
+            warnings: [...new Set(perOfficeTar.flatMap((r) => r?.warnings || []))],
+          },
+        };
       } catch (err) {
         console.warn(`[fetchTrendDataPerOffice] TAR fetch failed for ${m?.year}-${m?.month}:`, err?.message);
         return { year: m?.year, month: m?.month, result: null };
@@ -1063,20 +1333,20 @@ const normalizeProviderRow = (row, fallbackOfficeName) => {
  *
  * Returns { rows: NormalizedProviderRow[], dataSource: 'dentrix' | 'daily_entries_fallback' }
  */
-const fetchDentrixProviderRows = async ({ startDate, endDate, officeIds = [] }) => {
+const fetchDentrixProviderRows = async ({ startDate, endDate, officeIds = [], requireExplicitOffices = false }) => {
   try {
+    const resolved = resolveExplicitOfficeUUIDs(officeIds, requireExplicitOffices);
+    if (!resolved.allOffices && resolved.uuids.length === 0) {
+      return { rows: [], dataSource: 'dentrix' };
+    }
     // Determine which locationIds to query
     let locationEntries = []; // [{ locationId, officeName }]
 
-    if (officeIds?.length === 1) {
-      const locId = PROVIDER_OFFICE_LOCATION_MAP?.[officeIds?.[0]];
-      const name = PROVIDER_OFFICE_NAME_MAP?.[officeIds?.[0]] || '—';
-      if (locId) locationEntries = [{ locationId: locId, officeName: name }];
-    } else if (officeIds?.length > 1) {
-      locationEntries = officeIds?.map((uid) => ({
-          locationId: PROVIDER_OFFICE_LOCATION_MAP?.[uid],
-          officeName: PROVIDER_OFFICE_NAME_MAP?.[uid] || '—',
-        }))?.filter((e) => e?.locationId);
+    if (!resolved.allOffices) {
+      locationEntries = resolved.uuids.map((uid) => ({
+        locationId: PROVIDER_OFFICE_LOCATION_MAP?.[uid],
+        officeName: PROVIDER_OFFICE_NAME_MAP?.[uid] || '—',
+      })).filter((e) => e?.locationId);
     } else {
       // All offices — call per locationId to preserve office-level row detail
       locationEntries = Object.entries(PROVIDER_OFFICE_LOCATION_MAP)?.map(([uid, locId]) => ({
@@ -1135,9 +1405,9 @@ const fetchDentrixProviderRows = async ({ startDate, endDate, officeIds = [] }) 
   }
 };
 
-export const fetchHygieneKpis = async ({ startDate, endDate, officeIds = [] }) => {
+export const fetchHygieneKpis = async ({ startDate, endDate, officeIds = [], requireExplicitOffices = false }) => {
   // ── PRIMARY: Dentrix provider-performance API ──────────────────────────────
-  const { rows: dentrixRows, dataSource, providerTypeMetrics } = await fetchDentrixProviderRows({ startDate, endDate, officeIds });
+  const { rows: dentrixRows, dataSource, providerTypeMetrics } = await fetchDentrixProviderRows({ startDate, endDate, officeIds, requireExplicitOffices });
 
   const hygieneRows = dentrixRows?.filter((r) => r?.providerType === 'hygienist');
 
@@ -1257,9 +1527,9 @@ export const fetchHygieneKpis = async ({ startDate, endDate, officeIds = [] }) =
 
 // ─── Fetch Doctor KPI Metrics ─────────────────────────────────────────────────
 
-export const fetchDoctorKpis = async ({ startDate, endDate, officeIds = [] }) => {
+export const fetchDoctorKpis = async ({ startDate, endDate, officeIds = [], requireExplicitOffices = false }) => {
   // ── PRIMARY: Dentrix provider-performance API ──────────────────────────────
-  const { rows: dentrixRows, dataSource, providerTypeMetrics } = await fetchDentrixProviderRows({ startDate, endDate, officeIds });
+  const { rows: dentrixRows, dataSource, providerTypeMetrics } = await fetchDentrixProviderRows({ startDate, endDate, officeIds, requireExplicitOffices });
 
   const doctorRows = dentrixRows?.filter((r) => r?.providerType === 'doctor');
 
@@ -1381,9 +1651,9 @@ export const fetchDoctorKpis = async ({ startDate, endDate, officeIds = [] }) =>
 
 // ─── Fetch Providers Heatmap Data ─────────────────────────────────────────────
 
-export const fetchProvidersHeatmap = async ({ startDate, endDate, officeIds = [] }) => {
+export const fetchProvidersHeatmap = async ({ startDate, endDate, officeIds = [], requireExplicitOffices = false }) => {
   // ── PRIMARY: Dentrix provider-performance API ──────────────────────────────
-  const { rows: dentrixRows, dataSource, providerTypeMetrics } = await fetchDentrixProviderRows({ startDate, endDate, officeIds });
+  const { rows: dentrixRows, dataSource, providerTypeMetrics } = await fetchDentrixProviderRows({ startDate, endDate, officeIds, requireExplicitOffices });
 
   if (dentrixRows?.length > 0) {
     // Build result rows from Dentrix normalized rows
@@ -1519,13 +1789,16 @@ export const buildDateRangeStrings = (preset, customStartDate, customEndDate) =>
 // Source: GET /v2/hygiene/retention-metrics
 // V729B: All Locations mode — when officeIds is empty (all offices), omit locationId
 // and call the all-office hygiene endpoint. Backend supports this.
-export const fetchHygieneRetentionMetrics = async ({ startDate, endDate, officeIds = [] }) => {
-  const locationId = officeIds?.length === 1 ? getLocationIdByOfficeId(officeIds?.[0]) : null;
+export const fetchHygieneRetentionMetrics = async ({ startDate, endDate, officeIds = [], requireExplicitOffices = false }) => {
+  const resolved = resolveExplicitOfficeUUIDs(officeIds, requireExplicitOffices);
+  if (!resolved.allOffices && resolved.uuids.length === 0) {
+    return { data: null, endpointAvailable: false, multiOfficeAggregationPending: false, requiresSingleOffice: false, error: null };
+  }
 
   // V729B: Multi-office (2+ specific offices selected) — backend does not support multi-ID in one call.
   // Do not average percentages. Return pending state.
   // NOTE: All Locations (officeIds=[]) is handled by omitting locationId — backend aggregates.
-  if (officeIds?.length > 1) {
+  if (!resolved.allOffices && resolved.uuids.length > 1) {
     return {
       data: null,
       endpointAvailable: null,
@@ -1534,6 +1807,7 @@ export const fetchHygieneRetentionMetrics = async ({ startDate, endDate, officeI
       error: null,
     };
   }
+  const locationId = resolved.allOffices ? null : getLocationIdByOfficeId(resolved.uuids[0]);
 
   try {
     const result = await ascendApi?.getHygieneRetentionMetrics(startDate, endDate, locationId);
@@ -1560,12 +1834,15 @@ export const fetchHygieneRetentionMetrics = async ({ startDate, endDate, officeI
 // Source: GET /v2/hygiene/procedure-metrics
 // V729B: All Locations mode — when officeIds is empty (all offices), omit locationId
 // and call the all-office hygiene endpoint. Backend supports this.
-export const fetchHygieneProcedureMetrics = async ({ startDate, endDate, officeIds = [] }) => {
-  const locationId = officeIds?.length === 1 ? getLocationIdByOfficeId(officeIds?.[0]) : null;
+export const fetchHygieneProcedureMetrics = async ({ startDate, endDate, officeIds = [], requireExplicitOffices = false }) => {
+  const resolved = resolveExplicitOfficeUUIDs(officeIds, requireExplicitOffices);
+  if (!resolved.allOffices && resolved.uuids.length === 0) {
+    return { data: null, endpointAvailable: false, multiOfficePending: false, requiresSingleOffice: false, error: null };
+  }
 
   // V729B: Multi-office (2+ specific offices selected) — cannot aggregate procedure counts safely.
   // NOTE: All Locations (officeIds=[]) is handled by omitting locationId — backend aggregates.
-  if (officeIds?.length > 1) {
+  if (!resolved.allOffices && resolved.uuids.length > 1) {
     return {
       data: null,
       endpointAvailable: null,
@@ -1574,6 +1851,7 @@ export const fetchHygieneProcedureMetrics = async ({ startDate, endDate, officeI
       error: null,
     };
   }
+  const locationId = resolved.allOffices ? null : getLocationIdByOfficeId(resolved.uuids[0]);
 
   try {
     const result = await ascendApi?.getHygieneProcedureMetrics(startDate, endDate, locationId);
@@ -1606,9 +1884,14 @@ export const fetchHygieneProcedureMetrics = async ({ startDate, endDate, officeI
 //   Recalculate percentageOfTotalNetProduction from summed values.
 //   Do NOT average percentages.
 // If endpoint unavailable → return { data: null, endpointAvailable: false }.
-export const fetchSpecialtyKpis = async ({ startDate, endDate, officeIds = [], selectedServiceCategory = null }) => {
-  // All offices (0 selected) → omit locationId
-  if (officeIds?.length === 0) {
+export const fetchSpecialtyKpis = async ({ startDate, endDate, officeIds = [], selectedServiceCategory = null, requireExplicitOffices = false }) => {
+  const resolved = resolveExplicitOfficeUUIDs(officeIds, requireExplicitOffices);
+  if (!resolved.allOffices && resolved.uuids.length === 0) {
+    return { data: null, endpointAvailable: false, multiOfficePending: false, error: null };
+  }
+
+  // All offices (0 selected, broad role only) → omit locationId
+  if (resolved.allOffices) {
     try {
       const result = await ascendApi?.getProductionByCdtCategory(startDate, endDate, null, {
         serviceCategory: selectedServiceCategory && selectedServiceCategory !== 'all' ? selectedServiceCategory : undefined,
@@ -1626,8 +1909,8 @@ export const fetchSpecialtyKpis = async ({ startDate, endDate, officeIds = [], s
   }
 
   // Single office → pass Dentrix locationId
-  if (officeIds?.length === 1) {
-    const locationId = getLocationIdByOfficeId(officeIds?.[0]);
+  if (resolved.uuids.length === 1) {
+    const locationId = getLocationIdByOfficeId(resolved.uuids[0]);
     try {
       const result = await ascendApi?.getProductionByCdtCategory(startDate, endDate, locationId, {
         serviceCategory: selectedServiceCategory && selectedServiceCategory !== 'all' ? selectedServiceCategory : undefined,
@@ -1647,7 +1930,7 @@ export const fetchSpecialtyKpis = async ({ startDate, endDate, officeIds = [], s
   // Multiple selected offices → call once per office and aggregate
   try {
     const perOfficeResults = await Promise.allSettled(
-      officeIds?.map((officeId) => {
+      resolved.uuids.map((officeId) => {
         const locationId = getLocationIdByOfficeId(officeId);
         return ascendApi?.getProductionByCdtCategory(startDate, endDate, locationId, {
           serviceCategory: selectedServiceCategory && selectedServiceCategory !== 'all' ? selectedServiceCategory : undefined,
@@ -1726,12 +2009,30 @@ export const fetchSpecialtyKpis = async ({ startDate, endDate, officeIds = [], s
 // Source: GET /v2/financial/filter-options
 // Returns serviceCategories[] and serviceCategoryMapping dynamically from backend.
 // Do NOT hardcode category names.
-export const fetchServiceCategoryFilterOptions = async ({ startDate, endDate, officeIds = [] }) => {
-  const locationId = officeIds?.length === 1 ? getLocationIdByOfficeId(officeIds?.[0]) : null;
+export const fetchServiceCategoryFilterOptions = async ({ startDate, endDate, officeIds = [], requireExplicitOffices = false }) => {
+  const resolved = resolveExplicitOfficeUUIDs(officeIds, requireExplicitOffices);
+  if (!resolved.allOffices && resolved.uuids.length === 0) {
+    return { data: null, endpointAvailable: false, error: null };
+  }
   try {
-    const result = await ascendApi?.getFinancialFilterOptions(startDate, endDate, locationId);
+    if (resolved.allOffices) {
+      const result = await ascendApi?.getFinancialFilterOptions(startDate, endDate, null);
+      return { data: result || null, endpointAvailable: true, error: null };
+    }
+    if (resolved.uuids.length === 1) {
+      const locationId = getLocationIdByOfficeId(resolved.uuids[0]);
+      const result = await ascendApi?.getFinancialFilterOptions(startDate, endDate, locationId);
+      return { data: result || null, endpointAvailable: true, error: null };
+    }
+    const perOffice = await Promise.allSettled(
+      resolved.uuids.map((uid) => ascendApi?.getFinancialFilterOptions(startDate, endDate, getLocationIdByOfficeId(uid)))
+    );
+    const fulfilled = perOffice.filter((r) => r?.status === 'fulfilled' && r?.value).map((r) => r.value);
+    if (!fulfilled.length) return { data: null, endpointAvailable: false, error: null };
+    const categories = [...new Set(fulfilled.flatMap((r) => Array.isArray(r?.serviceCategories) ? r.serviceCategories : []))];
+    const mapping = Object.assign({}, ...fulfilled.map((r) => r?.serviceCategoryMapping || {}));
     return {
-      data: result || null,
+      data: { ...fulfilled[0], serviceCategories: categories, serviceCategoryMapping: mapping },
       endpointAvailable: true,
       error: null,
     };
@@ -1759,7 +2060,12 @@ export const fetchSpecialtyProviderKpis = async ({
   officeIds = [],
   providerType = null,
   specialtyGroup = null,
+  requireExplicitOffices = false,
 }) => {
+  const resolved = resolveExplicitOfficeUUIDs(officeIds, requireExplicitOffices);
+  if (!resolved.allOffices && resolved.uuids.length === 0) {
+    return { data: null, endpointAvailable: false, multiOfficePending: false, error: null };
+  }
   const callEndpoint = (locationId) =>
     ascendApi?.getProductionByProviderAndCdtCategory(
       startDate,
@@ -1769,8 +2075,8 @@ export const fetchSpecialtyProviderKpis = async ({
       specialtyGroup && specialtyGroup !== 'all' ? specialtyGroup : null
     );
 
-  // All offices (0 selected) → omit locationId
-  if (officeIds?.length === 0) {
+  // All offices (0 selected, broad role only) → omit locationId
+  if (resolved.allOffices) {
     try {
       const result = await callEndpoint(null);
       return {
@@ -1786,8 +2092,8 @@ export const fetchSpecialtyProviderKpis = async ({
   }
 
   // Single office → pass Dentrix locationId
-  if (officeIds?.length === 1) {
-    const locationId = getLocationIdByOfficeId(officeIds?.[0]);
+  if (resolved.uuids.length === 1) {
+    const locationId = getLocationIdByOfficeId(resolved.uuids[0]);
     try {
       const result = await callEndpoint(locationId);
       return {
@@ -1806,7 +2112,7 @@ export const fetchSpecialtyProviderKpis = async ({
   // Preserve locationId/officeName per provider row — do NOT merge same provider across offices
   try {
     const perOfficeResults = await Promise.allSettled(
-      officeIds?.map((officeId) => {
+      resolved.uuids.map((officeId) => {
         const locationId = getLocationIdByOfficeId(officeId);
         return callEndpoint(locationId);
       })
