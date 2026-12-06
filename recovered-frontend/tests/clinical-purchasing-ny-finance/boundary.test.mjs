@@ -81,7 +81,7 @@ globalThis.MessageChannel = class extends NativeMC { constructor() { super(); po
 test.after(() => { ports.forEach((p) => p.close()); dom.window.close(); });
 const quiet = console.error;
 
-const REAL = /(^|\/)(useRolePermissions|navConfig|ownerRegister|clinicalAccess|purchasing-records|RegionalFinancialAnalytics|rcmReview|eassistReference)$/;
+const REAL = /(^|\/)(useRolePermissions|navConfig|ownerRegister|clinicalAccess|communicationsAccess|purchasing-records|RegionalFinancialAnalytics|rcmReview|eassistReference)$/;
 const core = await bundle(`
   export { default as useRolePermissions } from './hooks/useRolePermissions';
   export { NAV_GROUPS, isNavItemVisible } from './config/navConfig';

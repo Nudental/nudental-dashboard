@@ -1,5 +1,5 @@
 import {canReadRawRegisters} from './ownerRegister';
-import { communicationsAccess } from './communicationsAccess';
+import { communicationsNavVisible } from './communicationsAccess';
 import { clinicalRoute } from './clinicalAccess';
 /**
  * NuDashboard Navigation Configuration
@@ -543,7 +543,8 @@ export function isNavItemVisible(item, userProfile, hasPermission) {
   if (item?.id === "transaction-audit") return canReadRawRegisters(userProfile);
   // Super Admin and Ny keep full access; active, approved staff and office
   // managers get read-only views of their assigned office (communicationsAccess).
-  if (['office-texts', 'internal-campaigns'].includes(item?.id)) return communicationsAccess(userProfile) !== null;
+  const communications = communicationsNavVisible(item, userProfile);
+  if (communications !== null) return communications;
   // Approved QA staff decisions: a named regional finance viewer sees Financial
   // Analytics; the regional clinical manager sees only clinical routes.
   if (item?.id === 'financial-analytics' && userProfile?.role === 'regional_manager' && hasPermission('finance.regional_reports.view') === true) return true;
