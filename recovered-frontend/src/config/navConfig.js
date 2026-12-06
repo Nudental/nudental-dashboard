@@ -1,4 +1,5 @@
 import {canReadRawRegisters} from './ownerRegister';
+import { clinicalRoute } from './clinicalAccess';
 /**
  * NuDashboard Navigation Configuration
  * Data-driven grouped nav structure for the left sidebar.
@@ -544,6 +545,10 @@ export function isNavItemVisible(item, userProfile, hasPermission) {
     return userProfile?.role === 'super_admin' || (userProfile?.role === 'regional_manager' &&
       userProfile?.id === '2954e9e7-9b8a-4ed3-a624-71f91c36d2c3' && userProfile?.email?.toLowerCase() === 'ny@thenudental.com');
   }
+  // Approved QA staff decisions: a named regional finance viewer sees Financial
+  // Analytics; the regional clinical manager sees only clinical routes.
+  if (item?.id === 'financial-analytics' && userProfile?.role === 'regional_manager' && hasPermission('finance.regional_reports.view') === true) return true;
+  if (userProfile?.role === 'regional_clinical_manager' && clinicalRoute(item?.route) !== 'open') return false;
   if (item?.id === 'patient-follow-up') {
     return hasPermission('workflow.patient_followup.view') || ['super_admin', 'office_manager'].includes(userProfile?.role) ||
       ['Front Desk', 'Office Manager', 'Patient Care Coordinator', 'Patient Care Coordinator (Front Desk)'].includes(userProfile?.job_title);

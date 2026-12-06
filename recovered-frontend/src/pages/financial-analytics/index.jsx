@@ -1,3 +1,4 @@
+import RegionalFinancialAnalytics from './RegionalFinancialAnalytics';
 import React, { useState, useEffect, useMemo } from 'react';
 import Breadcrumb from '../../components/layout/Breadcrumb';
 import FilterPanel from './components/FilterPanel';
@@ -689,4 +690,22 @@ const FinancialAnalytics = () => {
   );
 };
 
-export default FinancialAnalytics;
+// Approved QA decision: a regional manager individually granted
+// finance.regional_reports.view gets the named four-office report; an unknown
+// grant state fails closed; everyone else keeps the general page and its gate.
+function RegionalFinancialAnalyticsEntry({profile}) {
+  const {loading,permissionsMap} = useRolePermissions();
+  if (loading) return <p role="status">Checking financial reporting access…</p>;
+  const personal = permissionsMap['finance.regional_reports.view'];
+  if (personal === true) return <RegionalFinancialAnalytics key={profile.id} profile={profile}/>;
+  if (personal !== false) return <p role="alert">Financial reporting access could not be verified.</p>;
+  return <FinancialAnalytics/>;
+}
+
+export default function FinancialAnalyticsEntry() {
+  const {userProfile,loading,profileLoading} = useAuth();
+  if (loading || profileLoading || !userProfile) return null;
+  return userProfile.role === 'regional_manager'
+    ? <RegionalFinancialAnalyticsEntry key={userProfile.id} profile={userProfile}/>
+    : <FinancialAnalytics/>;
+}
