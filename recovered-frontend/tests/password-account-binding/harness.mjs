@@ -114,7 +114,7 @@ const stubPlugin = {
   },
 };
 
-export async function loadApp(harness) {
+export async function loadApp(harness, {entry = path.join(here, 'app-entry.jsx'), plugins = []} = {}) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://inert.invalid/' });
   const g = globalThis;
   for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'Node', 'Event', 'MouseEvent', 'localStorage', 'sessionStorage', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame']) {
@@ -139,11 +139,11 @@ export async function loadApp(harness) {
   g.__pwHarness = harness;
   g.fetch = (...args) => globalThis.__pwHarness.fetch(...args); // the provider's bound PUT uses the global fetch
   const out = await esbuild.build({
-    entryPoints: [path.join(here, 'app-entry.jsx')],
+    entryPoints: [entry],
     bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2020',
     jsx: 'automatic', loader: { '.js': 'jsx' }, nodePaths: [path.join(toolchain, 'node_modules')],
     define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env': '{}' },
-    plugins: [stubPlugin], logLevel: 'silent',
+    plugins: [...plugins, stubPlugin], logLevel: 'silent',
   });
   const code = out.outputFiles[0].text;
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pw-binding-')), 'app.mjs');

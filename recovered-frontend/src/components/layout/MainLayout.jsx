@@ -64,7 +64,7 @@ const GateBlockedScreen = ({ message, onSignOut }) => (
 );
 
 const MainLayout = () => {
-  const { userProfile, user, loading, profileLoading, profileGateStatus, profileGateMessage, signOut } = useAuth();
+  const { userProfile, user, loading, profileLoading, profileGateStatus, profileGateMessage, signOut, retryDeviceCheck } = useAuth();
   const { offices } = useOffice();
   const { info } = useToast();
   const navigate = useNavigate();
@@ -210,6 +210,24 @@ const MainLayout = () => {
     );
   }
 
+  if (profileGateStatus === 'otp_unavailable') {
+    return (
+      <main className="min-h-screen flex items-center justify-center px-4">
+        <section role="alert" className="max-w-md space-y-4">
+          <h1 className="text-xl font-semibold">Verification unavailable</h1>
+          <p>We could not verify this browser. Retry to continue.</p>
+          <button type="button" onClick={async () => {
+            const status = await retryDeviceCheck();
+            if (status === 'ok' && ['/change-password','/otp-challenge'].includes(location.pathname)) {
+              navigate('/', { replace: true });
+            }
+          }}>Retry verification</button>
+          <button type="button" onClick={signOut} className="ml-4">Sign out</button>
+        </section>
+      </main>
+    );
+  }
+
   // ─── Gate: must_change_password — render change-password route only ─────
   if (profileGateStatus === 'must_change_password') {
     if (location?.pathname !== '/change-password') {
@@ -239,6 +257,8 @@ const MainLayout = () => {
       </div>
     );
   }
+
+  if (!user || profileGateStatus !== 'ok') return <GateLoadingScreen />;
 
   // ─── Gate: ok — normal layout ───────────────────────────────────────────
   return (

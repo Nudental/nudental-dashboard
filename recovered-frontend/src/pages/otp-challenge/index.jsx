@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../../components/AppIcon';
-import { sendLoginOtp, verifyLoginOtp } from '../../services/otpAuthService';
 import { useAuth } from '../../contexts/AuthContext';
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -158,7 +157,7 @@ function getErrorMessage(reason, attemptsRemaining) {
 // ─── OTP Challenge Page ───────────────────────────────────────────────────────
 const OtpChallenge = () => {
   const navigate = useNavigate();
-  const { advanceOtpGate, otpDeliveryHint, profileGateStatus, user } = useAuth();
+  const { sendChallengeCode, verifyChallengeCode, signOut, otpDeliveryHint, profileGateStatus, user } = useAuth();
 
   const [code, setCode] = useState('');
   const [trustBrowser, setTrustBrowser] = useState(true);
@@ -166,6 +165,7 @@ const OtpChallenge = () => {
   const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [codeSent, setCodeSent] = useState(false);
   const [sendError, setSendError] = useState('');
 
   // Start cooldown timer
@@ -194,11 +194,11 @@ const OtpChallenge = () => {
     setVerifying(true);
 
     try {
-      const result = await verifyLoginOtp({ code, trustBrowser });
+      const result = await verifyChallengeCode({ code, trustBrowser });
 
       if (result?.verified === true) {
         // Success — advance gate and go to dashboard ONLY on verified === true
-        if (advanceOtpGate()) navigate('/', { replace: true });
+        navigate('/', { replace: true });
         return;
       }
 
@@ -228,23 +228,11 @@ const OtpChallenge = () => {
     setResending(true);
 
     try {
-      const result = await sendLoginOtp();
+      const result = await sendChallengeCode();
 
       if (result?.sent === true) {
+        setCodeSent(true);
         startCooldown();
-        return;
-      }
-
-      // otp_disabled — proceed to dashboard (fail-open for OTP send only)
-      if (result?.reason === 'otp_disabled') {
-        if (advanceOtpGate()) navigate('/', { replace: true });
-        return;
-      }
-
-      // api_error fail-open for send (not verify)
-      if (result?._failOpen) {
-        console.warn('[OtpChallenge] send-login-otp fail-open — allowing dashboard (OTP only)');
-        if (advanceOtpGate()) navigate('/', { replace: true });
         return;
       }
 
@@ -360,7 +348,7 @@ const OtpChallenge = () => {
               </div>
               <h1 className="text-lg font-bold text-gray-900 mb-1 text-center">Verify Your Identity</h1>
               <p className="text-sm text-gray-500 text-center leading-relaxed">
-                Enter the 6-digit verification code sent to{' '}
+                {codeSent ? 'Enter the code sent to ' : 'Request a verification code for '}
                 <span className="font-medium text-gray-700">{maskedEmail}</span>.
               </p>
             </div>
@@ -456,10 +444,12 @@ const OtpChallenge = () => {
               ) : (
                 <>
                   <Icon name="RefreshCw" size={14} />
-                  <span>Resend Code</span>
+                  <span>{codeSent ? 'Resend Code' : 'Send Code'}</span>
                 </>
               )}
             </button>
+
+            <button type="button" onClick={signOut} className="w-full py-2 text-sm">Sign out</button>
 
             {/* Security notice */}
             <div className="mt-5 flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5">
