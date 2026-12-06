@@ -5,6 +5,7 @@ import { Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { followupAfterSignIn } from '../../pages/patient-follow-up/destination';
 import Header from './Header';
 import { clinicalRoute } from '../../config/clinicalAccess';
+import { communicationsAccess } from '../../config/communicationsAccess';
 import Sidebar from './Sidebar';
 import OfflineBanner from '../ui/OfflineBanner';
 import MobileQuickActionMenu from '../ui/MobileQuickActionMenu';
@@ -266,8 +267,13 @@ const MainLayout = () => {
   // Route decisions below follow the signed-in account only: hold while the
   // loaded profile belongs to a different account (mid account switch).
   if (userProfile && user && userProfile.id !== user.id) return <GateLoadingScreen />;
-  const clinicalPage = userProfile?.role === 'regional_clinical_manager'
+  const clinicalShell = userProfile?.role === 'regional_clinical_manager'
     ? clinicalRoute(location.pathname) : 'open';
+  // A clinical route allowance never grants messaging: communications paths
+  // follow the communications entitlement only.
+  const clinicalPage = clinicalShell === 'communications'
+    ? (communicationsAccess(userProfile) !== null ? 'open' : 'restricted')
+    : clinicalShell;
   if (clinicalPage === 'scorecard') return <Navigate replace to="/my-office-scorecard" />;
   const financialRoute = managerReportRoute(userProfile?.role, location.pathname);
   if (financialRoute === 'scorecard') return <Navigate replace to="/my-office-scorecard" />;

@@ -2,19 +2,26 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../AppIcon';
 import { NAV_GROUPS, isNavItemVisible } from '../../config/navConfig';
+import { communicationsNavVisible } from '../../config/communicationsAccess';
 import { useAuth } from '../../contexts/AuthContext';
 import useRolePermissions from '../../hooks/useRolePermissions';
 
 // Flatten all nav items into a searchable list
-function buildSearchIndex(navGroups, userProfile, hasPermission) {
+export function buildSearchIndex(navGroups, userProfile, hasPermission) {
   const items = [];
   navGroups?.forEach(group => {
     group?.children?.forEach(child => {
       if (child?.assistantScans && !isNavItemVisible(child, userProfile, hasPermission)) return;
-      // Basic role/permission check
-      const role = userProfile?.role;
-      if (child?.roles && !child?.roles?.includes(role)) return;
-      if (child?.permission && !hasPermission(child?.permission) && role !== 'super_admin') return;
+      // Office Texts / Internal Campaigns: the same entitlement as the sidebar
+      // and the page, and nothing else (no role list or permission key).
+      const communications = communicationsNavVisible(child, userProfile);
+      if (communications === false) return;
+      if (communications === null) {
+        // Basic role/permission check
+        const role = userProfile?.role;
+        if (child?.roles && !child?.roles?.includes(role)) return;
+        if (child?.permission && !hasPermission(child?.permission) && role !== 'super_admin') return;
+      }
       items?.push({
         id: child?.id,
         label: child?.label,
