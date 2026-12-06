@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../AppIcon';
-import { NAV_GROUPS, isNavItemVisible } from '../../config/navConfig';
+import { NAV_GROUPS, isNavItemVisible, staffOfficePerformanceNavVisible } from '../../config/navConfig';
 import { communicationsNavVisible } from '../../config/communicationsAccess';
 import { useAuth } from '../../contexts/AuthContext';
 import useRolePermissions from '../../hooks/useRolePermissions';
@@ -14,9 +14,11 @@ export function buildSearchIndex(navGroups, userProfile, hasPermission) {
       if (child?.assistantScans && !isNavItemVisible(child, userProfile, hasPermission)) return;
       // Office Texts / Internal Campaigns: the same entitlement as the sidebar
       // and the page, and nothing else (no role list or permission key).
-      const communications = communicationsNavVisible(child, userProfile);
-      if (communications === false) return;
-      if (communications === null) {
+      // Office Performance for general staff: the sidebar's scoped staff rule,
+      // independent of the broad Office Performance permission.
+      const scoped = communicationsNavVisible(child, userProfile) ?? staffOfficePerformanceNavVisible(child, userProfile);
+      if (scoped === false) return;
+      if (scoped === null) {
         // Basic role/permission check
         const role = userProfile?.role;
         if (child?.roles && !child?.roles?.includes(role)) return;
