@@ -260,6 +260,10 @@ const IngestStatusPanel = ({ status, loading, error }) => {
   const missingReports = (coverage?.missingReports || [])?.filter(
     (r) => (r?.office_canonical || r?.office || '')?.toLowerCase() !== 'staten island'
   );
+  // Disputed receipts are withheld pending data-owner review; never shown as missing.
+  const disputedReports = (coverage?.disputedReports || [])?.filter(
+    (r) => (r?.office_canonical || r?.office || '')?.toLowerCase() !== 'staten island'
+  );
 
   return (
     <div className="bg-card border border-border rounded-xl p-5 mb-6">
@@ -345,7 +349,21 @@ const IngestStatusPanel = ({ status, loading, error }) => {
           <div className="flex flex-wrap gap-2">
             {missingReports?.map((r, i) => (
               <span key={i} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs bg-amber-100 text-amber-800 font-medium">
-                {r?.office} — {fmtDate(r?.date || r?.report_date)}
+                {r?.office_canonical || r?.office} — {fmtDate(r?.date || r?.report_date)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {disputedReports?.length > 0 && (
+        <div className="mb-4">
+          <div className="text-xs font-medium text-orange-700 mb-1 flex items-center gap-1">
+            <Icon name="AlertTriangle" size={12} /> Office-days with a disputed receipt (withheld pending review)
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {disputedReports?.map((r, i) => (
+              <span key={i} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs bg-orange-100 text-orange-800 font-medium">
+                {r?.office_canonical || r?.office} — {fmtDate(r?.date || r?.report_date)}
               </span>
             ))}
           </div>
