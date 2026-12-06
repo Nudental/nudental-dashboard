@@ -1,0 +1,292 @@
+{
+  "parent_sha256": "c49426d9c2eab01a5bc63bd4d74bebdffb65ef6ca95ed9764bedc8e50529cebe",
+  "output_entry": "assets/index-BKMw_G2J-account-gate-efa26e5dc37fde1c.js",
+  "output_sha256": "77bdbf8701190b1bf3ed4765732e00727b295a1158747d40c896ed2886c904f9",
+  "file_count": 82,
+  "prior_paths_byte_identical": 69,
+  "source_commits": {
+    "ui": "fbd0c0bc34274b4b05ca477fee69742eb2eedff9",
+    "server": "f43c61d056588f5458f82b2af351cee051c75752"
+  },
+  "audit": {
+    "synthetic_build_and_source_map_audited_components": [
+      "challenge",
+      "layout",
+      "routes",
+      "toast",
+      "years"
+    ],
+    "inverse_byte_exact": true,
+    "js_modules_parsed": 68,
+    "distinct_relative_edges": 144,
+    "individual_import_references": 156,
+    "second_build_matched_all_files": true,
+    "legacy_otp_calls_in_new_entry": 0
+  },
+  "browser": {
+    "exempt": {
+      "check": 1,
+      "send": 0,
+      "verify": 0,
+      "bodyStatus": [
+        {
+          "op": "check",
+          "status": 200,
+          "reason": "role_exempt"
+        }
+      ],
+      "browserErrors": [],
+      "realNetwork": 0
+    },
+    "outage_retry": {
+      "check": 2,
+      "send": 0,
+      "verify": 0,
+      "bodyStatus": [
+        {
+          "op": "check",
+          "status": 503,
+          "reason": "otp_policy_unavailable"
+        },
+        {
+          "op": "check",
+          "status": 200,
+          "reason": "role_exempt"
+        }
+      ],
+      "browserErrors": [],
+      "realNetwork": 0
+    },
+    "manual_challenge": {
+      "check": 1,
+      "send": 1,
+      "verify": 1,
+      "bodyStatus": [
+        {
+          "op": "check",
+          "status": 200,
+          "reason": null
+        },
+        {
+          "op": "send",
+          "status": 200,
+          "reason": null
+        },
+        {
+          "op": "verify",
+          "status": 200,
+          "reason": null
+        }
+      ],
+      "browserErrors": [],
+      "realNetwork": 0
+    }
+  },
+  "earlier_password_scenarios": {
+    "change-password normal": "pass",
+    "change-password confirmation stays, then the dashboard (trusted device)": "pass",
+    "change-password confirmation stays, then the OTP challenge (untrusted device)": "pass",
+    "account-settings normal": "pass",
+    "reset-password recovery link": "pass",
+    "reset-password forced": "pass"
+  },
+  "prior_role_and_switch_checks": [
+    {
+      "key": "second",
+      "stage": "refund",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "refund",
+      "pass": true
+    },
+    {
+      "key": "second",
+      "stage": "adjustment",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "adjustment",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "signed-rcm-refund-cards",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "transaction-audit",
+      "pass": true
+    },
+    {
+      "key": "second",
+      "stage": "signed-rcm-refund-cards",
+      "pass": true
+    },
+    {
+      "key": "second",
+      "stage": "transaction-audit",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "session-expiry",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "second-tab-before-switch",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "account-switch",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "real-sdk-cross-tab-identity-change",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "second-to-Ny-same-browser",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "Ny-to-owner-same-browser",
+      "pass": true
+    },
+    {
+      "key": "owner",
+      "stage": "session-signout",
+      "pass": true
+    },
+    {
+      "key": "ny",
+      "stage": "refund",
+      "pass": true
+    },
+    {
+      "key": "nebraska",
+      "stage": "refund",
+      "pass": true
+    },
+    {
+      "key": "ny",
+      "stage": "adjustment",
+      "pass": true
+    },
+    {
+      "key": "nebraska",
+      "stage": "adjustment",
+      "pass": true
+    },
+    {
+      "key": "ny",
+      "stage": "signed-rcm-refund-cards",
+      "pass": true
+    },
+    {
+      "key": "ny",
+      "stage": "transaction-audit",
+      "pass": true
+    },
+    {
+      "key": "nebraska",
+      "stage": "signed-rcm-refund-cards",
+      "pass": true
+    },
+    {
+      "key": "nebraska",
+      "stage": "transaction-audit",
+      "pass": true
+    },
+    {
+      "key": "manager",
+      "stage": "refund",
+      "pass": true
+    },
+    {
+      "key": "maia",
+      "stage": "refund",
+      "pass": true
+    },
+    {
+      "key": "admin",
+      "stage": "refund",
+      "pass": true
+    },
+    {
+      "key": "regional",
+      "stage": "refund",
+      "pass": true
+    },
+    {
+      "key": "manager",
+      "stage": "adjustment",
+      "pass": true
+    },
+    {
+      "key": "maia",
+      "stage": "adjustment",
+      "pass": true
+    },
+    {
+      "key": "admin",
+      "stage": "adjustment",
+      "pass": true
+    },
+    {
+      "key": "regional",
+      "stage": "adjustment",
+      "pass": true
+    },
+    {
+      "key": "manager",
+      "stage": "signed-rcm-refund-cards",
+      "pass": true
+    },
+    {
+      "key": "admin",
+      "stage": "signed-rcm-refund-cards",
+      "pass": true
+    },
+    {
+      "key": "maia",
+      "stage": "signed-rcm-refund-cards",
+      "pass": true
+    },
+    {
+      "key": "regional",
+      "stage": "signed-rcm-refund-cards",
+      "pass": true
+    },
+    {
+      "key": "manager",
+      "stage": "transaction-audit",
+      "pass": true
+    },
+    {
+      "key": "regional",
+      "stage": "transaction-audit",
+      "pass": true
+    },
+    {
+      "key": "admin",
+      "stage": "transaction-audit",
+      "pass": true
+    },
+    {
+      "key": "maia",
+      "stage": "transaction-audit",
+      "pass": true
+    }
+  ],
+  "prior_role_harness_scope": "Inert identities and report data; only the existing two privately validated identity digests replaced at browser test time; the three OTP Chrome scenarios used original distribution bytes.",
+  "activation": "offline only"
+}
