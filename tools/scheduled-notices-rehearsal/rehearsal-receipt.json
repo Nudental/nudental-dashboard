@@ -1,0 +1,37 @@
+{
+  "tested_at": "2026-12-06T02:17:26Z",
+  "unit": "disposable loopback cluster and receiver",
+  "node": "26.13.1",
+  "postgres": "17.6",
+  "tests_passed": 9,
+  "test_groups": 8,
+  "failures": 0,
+  "skips": 0,
+  "verified_original_job_sql": 3,
+  "modeled_job_sql": [
+    "payroll"
+  ],
+  "original_utc_clocks_preserved": 4,
+  "accepted_canary_occurrences": 4,
+  "provider_deliveries": 0,
+  "http_from_rolled_back_occurrence": 0,
+  "pending_occurrences_cancelled_on_containment": 1,
+  "post_containment_enabled_jobs": 0,
+  "remaining_queued_credentials": 0,
+  "cluster_teardown_checked": true,
+  "hosted_or_production_jobs_invoked": 0,
+  "native_hosted_extensions_tested": false,
+  "implementation_sha256": {
+    "edge-guard.mjs": "b8b7ab6939b9b01d84881b618e64a3552a51c104222b5235e3cab99ec7a2849f",
+    "job-sources.mjs": "947d96945cae4a2ba1bf15cf6b93be89b802c616323b8eac21f12faa036e97fd",
+    "loopback.mjs": "b7ac75334190963117e6ffe09adc6df9aa36b80a5bfe598def13cdc193f8c294",
+    "rehearsal.test.mjs": "1c0e1d3e6c8010d416e65f6a4eef08b41e0c7d22f71b2703e8269c906dfcf66a",
+    "scheduler.mjs": "e9ce615d25181d118a1e7b34ded675af4dc23da668b7de258c4c0d1b2fc71cec",
+    "contain.sql": "6e393b291f2545d811a7673e9ecce3f687515e4607f786c9bcd0b2454be3bcee",
+    "database.sql": "a38d44d4c1921ff3ccd2b8cfb1ac60d355605660f59364ee2d27d495cbaea446",
+    "dispatch-credential.sql": "420dcae931bdc52e968d332e7e09eee17f79cc7e11fea4972b9b6237910ac161",
+    "package-lock.json": "ad3fc4d1b42db10a2078ae103cde3ce3d8f060b2cb6b04487d8c1105a02586bd",
+    "package.json": "aa9773ccbcdaa961a3607a892ce58d61c5e742bc124bda3b6a9dded09d91675b"
+  },
+  "hash_basis": "git blob bytes (UTF-8 with LF)"
+}

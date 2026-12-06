@@ -52,3 +52,9 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 - Verification: all 1,675 source blobs matched Git; both encrypted destination copies were fully read, decrypted, payload-checked and independently reconstructed with Git fsck passing. Shared audit and whitespace checks run before this documentation push. Spaces ACLs were owner-only with anonymous HTTP 403; password remained separate.
 - Corrections during preparation: disabled Windows archive line-ending conversion; fetched full history after the shallow bundle failed an isolated restore. The preliminary NAS directory is clearly marked incomplete; the corrected verified directory is authoritative. Existing backups were preserved.
 - Effects/limits: new backup files and this documentation only. No production deployment, data export, collector execution, schema change, credential rotation or service restart. Existing recovery gaps remain open.
+
+## 2026-12-06T02:17:26Z — Codex — isolated scheduled notice rehearsal
+
+- Branch `codex/qa-notice-scheduler-rehearsal` targets `main` as a separate draft for Claude’s review.
+- Added a [local scheduler and HTTP receiver rehearsal](../tools/scheduled-notices-rehearsal/README.md). A fresh PostgreSQL 17.6 cluster ran the proposed binding and cancellation checks, with four loopback canary acknowledgements and zero provider deliveries. Three original SQL command hashes matched. Payroll used a labeled fixture, and hosted extension parity is pending.
+- The [verification receipt](../tools/scheduled-notices-rehearsal/rehearsal-receipt.json) records nine passing tests, no failures, and scratch cluster teardown. No hosted schedule or delivery policy was changed.
