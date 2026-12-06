@@ -59,3 +59,6 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 ## 2026-12-05T20:45:45-05:00 — Codex — keep the dashboard closed when verification is unavailable
 
 Branch `codex/pr8-otp-service-fail-closed` follows Claude's PR #8 at `b48c187ba90547ef6d5f5c0517dc752d11b8abb2`. The maintenance frontend now accepts explicit trusted-device decisions from the signed session, offers retry and sign-out when verification is unavailable, and keeps OTP delivery separate from verification. The routed tests cover account changes, delayed responses, gated report and notification access, and the existing forced-password confirmation. The changes require separate review and adaptation of the frozen release assets before production.
+## 2026-12-06 — Codex — codex/pr11-release-otp-policy
+
+Prepared a separate offline OTP decision candidate for draft PR #11. Eleven in-process test groups passed, and the pinned historical server template and private capture produced equivalent candidate bytes. Canonical recovery artifacts remain preserved. Hosted and production validation are pending for this server candidate.
