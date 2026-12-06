@@ -62,3 +62,7 @@ Branch `codex/pr8-otp-service-fail-closed` follows Claude's PR #8 at `b48c187ba9
 ## 2026-12-06 — Codex — codex/pr11-release-otp-policy
 
 Prepared a separate offline OTP decision candidate for draft PR #11. Eleven in-process test groups passed, and the pinned historical server template and private capture produced equivalent candidate bytes. Canonical recovery artifacts remain preserved. Hosted and production validation are pending for this server candidate.
+
+## 2026-12-06T02:27Z — Codex — codex/pr11-frozen-otp-adapter
+
+Prepared an offline release-format adapter for PR #11 with the server candidate from PR #16. The 82-file candidate reproduced from the frozen 71-file parent. The browser passed three joint OTP scenarios, six password regressions, and 39 role/account-switch checks. No production activation or key changes occurred.
