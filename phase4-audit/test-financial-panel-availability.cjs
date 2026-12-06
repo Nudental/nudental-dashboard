@@ -15,4 +15,13 @@ for(const panel of ['ComparativePanel','ForecastingPanel']){
  test(panel+' ignores obsolete failures without clearing the newer loading state',async()=>{const r=setup(panel),cleanup=r.run(),old=r.pending.slice();cleanup();r.run();old[0].reject(Error('Old QA error'));reply(old.slice(1));await settle();assert.equal(r.state.Error,null);assert.equal(r.state.Loading,true);reply(r.pending.slice(old.length));await settle();assert.equal(r.state[key].netProduction,100)});
  test(panel+' clears stale values when required dates are absent',async()=>{const r=setup(panel);r.state[key]={netProduction:100};r.env.appliedDateRange={};const cleanup=r.run();assert.equal(r.state[key],null);assert.equal(r.state.Loading,false);assert.equal(r.pending.length,0);assert.equal(typeof cleanup,'function')});
 }
-test('comparison requires complete financial details and accepts existing field aliases',()=>{const validate=vm.runInNewContext('('+sl(expression('requireFinancialReports'))+')');validate({grossProduction:120,writeOffs:-20,netProduction:100},{patient_collections:-40,insurance_collections:-50,total_collections:-90},true);assert.throws(()=>validate({netProduction:100},collections,true),/unavailable/);assert.throws(()=>validate(production,{totalCollections:-90},true),/unavailable/)});
+test('comparison requires signed adjustments independently of write-offs and accepts collection aliases', () => {
+  const validate = vm.runInNewContext('(' + sl(expression('requireFinancialReports')) + ')');
+  const aliases = {patient_collections: -40, insurance_collections: -50, total_collections: -90};
+  for (const adjustments of [-20, 0, 7]) {
+    validate({grossProduction: 120, adjustments, writeOffs: 37, netProduction: 100}, aliases, true);
+  }
+  assert.throws(() => validate({grossProduction: 120, writeOffs: 37, netProduction: 100}, aliases, true), /unavailable/);
+  assert.throws(() => validate({netProduction: 100}, collections, true), /unavailable/);
+  assert.throws(() => validate(production, {totalCollections: -90}, true), /unavailable/);
+});
