@@ -1,0 +1,23 @@
+{
+  "environment": "Hosted QA only",
+  "asOf": "2026-12-06 02:18:12 UTC",
+  "scope": "Candidate and inverse inside a single rolled-back transaction. No office records queried or changed.",
+  "result": {
+    "rehearsal": "both_candidate_bodies_changed_and_inverse_restored",
+    "restored_functions": 2
+  },
+  "catalogAfterIndependentReadback": [
+    {
+      "proname": "rcm_review_eassist_daily",
+      "body_md5": "16119ec577ad05034ab414bb16fe8eba",
+      "anonymous_execute": false,
+      "prosecdef": true
+    },
+    {
+      "proname": "regional_finance_email_reference",
+      "body_md5": "aec128aa834504f34946498e7f6bf85f",
+      "anonymous_execute": false,
+      "prosecdef": true
+    }
+  ]
+}
