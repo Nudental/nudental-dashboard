@@ -12,7 +12,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
 import Icon from '../../../components/AppIcon';
-import { fetchCollectionMetrics, fetchNormalizedMetricsByOffice, safeNum } from '../../../services/dentrixNormalizedService';
+import { fetchCollectionMetrics, fetchNormalizedMetricsByOffice, safeNum, locationListParam } from '../../../services/dentrixNormalizedService';
 import { buildDateRange } from '../../../services/metricsService';
 import { ascendApi } from '../../../services/ascendApi';
 import { OFFICE_MAP, getLocationIdByOfficeId } from '../../../constants/offices';
@@ -154,11 +154,12 @@ const CollectionsTab = ({
   const resolvedEndDate = endDate || fallbackDateRange?.endDate;
 
   // Resolve locationId for filter-options API — derived from applied officeIds prop
+  // The page passes [] for its explicit all-office state; appliedOffices, when
+  // given, is authoritative. undefined = unverified selection (withheld).
   const locationId = useMemo(() => {
-    if (officeIds?.includes('all')) return null;
-    const ids = [...new Set(officeIds || [])];
-    return ids.length ? ids.map(id => getLocationIdByOfficeId(id) || id).join(',') : null;
-  }, [officeIds?.join(',')]);
+    const selection = appliedOffices ?? (officeIds?.length ? officeIds : ['all']);
+    try { return locationListParam(selection); } catch { return undefined; }
+  }, [appliedOffices?.join?.(','), officeIds?.join(',')]);
 
   useEffect(() => {
     let active = true;
@@ -168,6 +169,11 @@ const CollectionsTab = ({
       setData(null);
       setOfficeData([]);
       setFilterOptions(null);
+      if (locationId === undefined) {
+        setError('Collections data is withheld because the selected office could not be verified.');
+        setLoading(false);
+        return;
+      }
       try {
         const today = new Date()?.toISOString()?.split('T')?.[0];
         const [metrics, byOffice, opts] = await Promise.allSettled([
@@ -189,7 +195,7 @@ const CollectionsTab = ({
     };
     load();
     return () => { active = false; };
-  }, [resolvedStartDate, resolvedEndDate, officeIds?.join(','), refreshKey]);
+  }, [resolvedStartDate, resolvedEndDate, officeIds?.join(','), locationId, refreshKey]);
 
   // ── Date validation ───────────────────────────────────────────────────────
   const validateDates = (start, end) => {

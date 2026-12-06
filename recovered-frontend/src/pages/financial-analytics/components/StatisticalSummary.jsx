@@ -314,9 +314,11 @@ const StatisticalSummary = ({ selectedOffices = ['all'], dateRange, fetchVersion
 
   // Stable primitive keys — prevents object reference churn
   const officeKey =
-    selectedOffices?.includes('all') || !selectedOffices?.length
+    // Only the explicit all-office state means all; an empty selection stays
+    // empty and the shared report call rejects it (no unscoped request).
+    selectedOffices?.length === 1 && selectedOffices[0] === 'all'
       ? 'all'
-      : [...selectedOffices]?.sort()?.join(',');
+      : [...(selectedOffices || [])].sort().join(',');
   const startDate = dateRange?.start || '';
   const endDate = dateRange?.end || '';
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Icon from '../../../components/AppIcon';
 import { ascendApi } from '../../../services/ascendApi';
-import { fetchFinancialReportForOffices } from '../../../services/dentrixNormalizedService';
+import { fetchFinancialReportForOffices, locationListParam } from '../../../services/dentrixNormalizedService';
 import { getLocationIdByOfficeId, OFFICE_LIST, OFFICE_MAP } from '../../../constants/offices';
 
 // ── Formatters ────────────────────────────────────────────────────────────────
@@ -139,12 +139,10 @@ const RevenueBreakdownTab = ({ dateRange, selectedOffices, refreshKey }) => {
   const endDate = dateRange?.end;
 
   // The existing filter-options endpoint accepts comma-separated office locations.
-  const locationId = selectedOffices?.length && !selectedOffices.includes('all')
-    ? [...new Set(selectedOffices)].map(id => getLocationIdByOfficeId(id)).join(',')
-    : null;
+  // undefined = not verified offices or the explicit all-office state (withheld).
+  const locationId = (() => { try { return locationListParam(selectedOffices); } catch { return undefined; } })();
 
-  const isAllOffices =
-    !selectedOffices || selectedOffices?.length === 0 || selectedOffices?.includes('all');
+  const isAllOffices = locationId === null;
 
   const fetchData = useCallback(async () => {
     if (!startDate || !endDate) return;
@@ -161,7 +159,7 @@ const RevenueBreakdownTab = ({ dateRange, selectedOffices, refreshKey }) => {
     };
 
     try {
-      if (!isAllOffices && selectedOffices.some(id => !Object.hasOwn(OFFICE_MAP, id) || !getLocationIdByOfficeId(id))) {
+      if (locationId === undefined || (!isAllOffices && selectedOffices.some(id => !Object.hasOwn(OFFICE_MAP, id) || !getLocationIdByOfficeId(id)))) {
         throw new Error('Select valid offices for the revenue breakdown.');
       }
 

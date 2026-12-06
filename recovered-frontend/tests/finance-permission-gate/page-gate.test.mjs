@@ -21,15 +21,16 @@ const stubs = path.join(here, 'stubs.jsx');
 const real = new Set(['../../constants/offices', '../../services/dentrixNormalizedService']);
 const plugin = { name: 'fin-stubs', setup(b) {
   b.onResolve({ filter: /.*/ }, (a) => {
-    if (a.path === stubs || a.importer === stubs || a.importer.endsWith('stub-permissions.js')) return undefined;
+    if (a.path === stubs || a.importer === stubs || a.importer.endsWith('stub-permissions.js') || a.importer.endsWith('stub-chart.jsx')) return undefined;
     if (a.importer.includes(`${path.sep}node_modules${path.sep}`)) return undefined;
     if (/^(react|react-dom|scheduler)(\/|$)/.test(a.path)) return undefined;
-    if (a.importer.includes(`${path.sep}services${path.sep}dentrixNormalizedService`) || a.importer.includes(`${path.sep}constants${path.sep}`)) {
-      if (/ascendApi$|lib\/supabase$/.test(a.path)) return { path: stubs };
+    if (a.importer.includes(`${path.sep}services${path.sep}dentrixNormalizedService`) || a.importer.includes(`${path.sep}services${path.sep}goalsService`) || a.importer.includes(`${path.sep}constants${path.sep}`)) {
+      if (/ascendApi$|lib\/supabase$|^date-fns$/.test(a.path)) return { path: stubs };
       return undefined;
     }
-    if (real.has(a.path)) return undefined;
+    if (real.has(a.path) || a.path === path.join(src, 'services/goalsService.js')) return undefined;
     if (/hooks\/useRolePermissions$/.test(a.path)) return { path: path.join(here, 'stub-permissions.js') };
+    if (/components\/ChartVisualization$/.test(a.path)) return { path: path.join(here, 'stub-chart.jsx') };
     if (a.kind === 'entry-point') return undefined;
     return { path: stubs };
   });
@@ -64,7 +65,9 @@ const base = baseRev
   ? await bundle(execFileSync('git', ['show', `${baseRev}:recovered-frontend/src/pages/financial-analytics/index.jsx`], { cwd: src, encoding: 'utf8' }))
   : null;
 
-const reply = (name) => {
+const reply = (name, args) => {
+  const custom = globalThis.__fin.override?.(name, args);
+  if (custom !== undefined) return custom;
   if (name === 'ascendApi.getProduction') return { grossProduction: 10, netProduction: 9, adjustments: -1 };
   if (name === 'ascendApi.getCollections') return { totalCollections: 8 };
   if (name === 'ascendApi.getPatients') return { newPatients: 1 };
@@ -73,14 +76,14 @@ const reply = (name) => {
 };
 const perms = (granted, loading = false) => () => ({ loading, permissionsMap: {}, hasPermission: (k) => granted.includes(k) });
 
-async function render(mod, { profile, permissions, office, canSwitch }) {
-  globalThis.__fin = { calls: [], reply, profile, permissions, office, canSwitch };
+async function render(mod, { profile, permissions, office, canSwitch, override }) {
+  globalThis.__fin = { calls: [], reply, profile, permissions, office, canSwitch, override };
   const { React, createRoot, act } = mod;
   const c = document.createElement('div'); document.body.appendChild(c);
   const root = createRoot(c);
   await act(async () => { root.render(React.createElement(mod.default)); });
   for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-  const result = { calls: globalThis.__fin.calls, denied: Boolean(c.querySelector('#denied')), content: Boolean(c.querySelector('[data-stub]')), loading: /Loading Financial Analytics/.test(c.textContent) };
+  const result = { text: c.textContent, chart: globalThis.__fin.chart, calls: globalThis.__fin.calls, denied: Boolean(c.querySelector('#denied')), content: Boolean(c.querySelector('[data-stub]')), loading: /Loading Financial Analytics/.test(c.textContent) };
   await act(async () => root.unmount()); c.remove();
   return result;
 }
@@ -129,19 +132,147 @@ test('control: the unpatched page requests Finance data for a denied account', {
   assert.ok(api > 0);
 });
 
-// Positive-path request inventory (informational, asserted so drift is visible).
-test('inventory: requests made by the allowed page on first load (all offices)', async () => {
+// Positive-path fan-out: complete 12-month trend, no unused requests, and a
+// single-office account never requests another scope.
+test('allowed, all offices: 12 months of production and collections, no unused patient requests', async () => {
   const r = await render(current, { profile: OWNER, permissions: perms([]) });
   const byName = {};
   for (const [n] of finance(r)) byName[n] = (byName[n] || 0) + 1;
   console.log(`# inventory all-offices: ${JSON.stringify(byName)}`);
-  assert.equal(byName['ascendApi.getPatients'], 12);
+  assert.deepEqual(byName, { 'db.getAccessibleOffices': 1, 'db.getFinancialGoalContext': 1, 'ascendApi.getProduction': 12, 'ascendApi.getCollections': 12, 'ascendApi.getFinancialFilterOptions': 1 });
 });
-test('inventory: a single-office account (office from context)', async () => {
-  globalThis.__finOffice = 'b0abcc46-55e8-4529-a28f-eedf41c1d72e';
-  const r = await render(current, { profile: { id: 'u-om', role: 'office_manager' }, permissions: perms(['finance.finance.view']), office: '54626997-57c2-4934-8743-1dabb4d176f4', canSwitch: false });
+
+test('single-office account: every request is scoped to its own office, once', async () => {
+  const BRICK = '54626997-57c2-4934-8743-1dabb4d176f4';
+  const r = await render(current, { profile: { id: 'u-om', role: 'office_manager' }, permissions: perms(['finance.finance.view']), office: BRICK, canSwitch: false });
+  const api = finance(r).filter(([n]) => n.startsWith('ascendApi.'));
   const scopes = {};
-  for (const c of finance(r)) if (c[0] === 'ascendApi.getProduction') scopes[c[3] ?? 'all-offices'] = (scopes[c[3] ?? 'all-offices'] || 0) + 1;
-  console.log(`# inventory single-office getProduction by location: ${JSON.stringify(scopes)}`);
-  assert.ok(Object.keys(scopes).length >= 1);
+  for (const c of api) scopes[`${c[0]}@${c[c.length - 1]}`] = (scopes[`${c[0]}@${c[c.length - 1]}`] || 0) + 1;
+  console.log(`# inventory single-office: ${JSON.stringify(scopes)}`);
+  assert.deepEqual(scopes, { 'ascendApi.getProduction@14000000000435': 12, 'ascendApi.getCollections@14000000000435': 12, 'ascendApi.getFinancialFilterOptions@14000000000435': 1 });
+});
+
+test('single-office account whose office is not known yet: nothing is requested', async () => {
+  const r = await render(current, { profile: { id: 'u-om', role: 'office_manager' }, permissions: perms(['finance.finance.view']), office: '', canSwitch: false });
+  assert.deepEqual(finance(r), []);
+});
+
+// Trend accuracy: 12 observations, real zeros kept, unavailable never shown as zero.
+const trendOf = (r) => ({ rows: r.chart?.data?.trendData ?? null, error: r.chart?.data?.error ?? null });
+
+test('trend: 12 consecutive monthly observations of production and collections', async () => {
+  const r = await render(current, { profile: OWNER, permissions: perms([]) });
+  const { rows, error } = trendOf(r);
+  assert.equal(error, null);
+  assert.equal(rows.length, 12);
+  const starts = rows.map((x) => x.startDate);
+  for (let i = 1; i < 12; i += 1) {
+    const [y0, m0] = starts[i - 1].split('-').map(Number); const [y1, m1] = starts[i].split('-').map(Number);
+    assert.equal((y1 * 12 + m1) - (y0 * 12 + m0), 1, 'consecutive months');
+  }
+  assert.ok(rows.every((x) => x.revenue === 9 && x.collections === 8 && x.ucrProduction === 10 && x.adjustments === 1));
+});
+
+test('trend: an actual zero month stays zero and is not treated as missing', async () => {
+  const r = await render(current, { profile: OWNER, permissions: perms([]), override: (name) => (
+    name === 'ascendApi.getProduction' ? { grossProduction: 0, netProduction: 0, adjustments: 0 }
+      : name === 'ascendApi.getCollections' ? { totalCollections: 0 } : undefined) });
+  const { rows, error } = trendOf(r);
+  assert.equal(error, null);
+  assert.equal(rows.length, 12);
+  assert.ok(rows.every((x) => x.revenue === 0 && x.collections === 0 && x.ucrProduction === 0 && x.adjustments === 0));
+});
+
+test('trend: a missing gross or adjustment value is unavailable (null), not zero', async () => {
+  const r = await render(current, { profile: OWNER, permissions: perms([]), override: (name) => (
+    name === 'ascendApi.getProduction' ? { netProduction: 9 } : undefined) });
+  const { rows, error } = trendOf(r);
+  assert.equal(error, null);
+  assert.equal(rows.length, 12);
+  assert.ok(rows.every((x) => x.revenue === 9 && x.ucrProduction === null && x.adjustments === null));
+});
+
+test('trend: one month without collections makes the whole trend unavailable, never a zero', async () => {
+  let n = 0;
+  const r = await render(current, { profile: OWNER, permissions: perms([]), override: (name) => {
+    if (name !== 'ascendApi.getCollections') return undefined;
+    n += 1; return n === 7 ? { message: 'unavailable' } : undefined;
+  } });
+  const { rows, error } = trendOf(r);
+  assert.match(error || '', /unavailable/);
+  assert.deepEqual(rows, []);
+});
+
+// The trend's multi-office path goes through the shared service; test it directly.
+const service = await (async () => {
+  const out = await esbuild.build({
+    stdin: { contents: "export { fetchFinancialReportForOffices, resolveFinancialOfficeScope, resolveLocationId, locationListParam, singleLocationParam } from '../../services/dentrixNormalizedService'; export { getFinancialGoalContext } from " + JSON.stringify(path.join(src, 'services/goalsService.js')) + ";", resolveDir: pageDir, loader: 'js', sourcefile: 'svc.js' },
+    bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2020',
+    nodePaths: [path.join(toolchain, 'node_modules')], define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env': '{}' },
+    plugins: [plugin], logLevel: 'silent',
+  });
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fin-svc-')), 'svc.mjs');
+  fs.writeFileSync(file, out.outputFiles[0].text);
+  return import(pathToFileURL(file).href);
+})();
+
+test('trend service: a multi-office selection asks each office once and sums them; one missing office is unavailable, not zero', async () => {
+  const BRICK = '54626997-57c2-4934-8743-1dabb4d176f4'; const BARNEGAT = '1c719b5b-fd77-4da8-a1b9-2209f1cea63e';
+  const full = { insuranceCollections: 5, patientCollections: 3, totalCollections: 8 };
+  globalThis.__fin = { calls: [], reply, override: (name) => (name === 'ascendApi.getCollections' ? full : undefined) };
+  const sum = await service.fetchFinancialReportForOffices('getCollections', '2026-01-01', '2026-01-31', [BRICK, BARNEGAT]);
+  const scopes = globalThis.__fin.calls.map((c) => c[c.length - 1]).sort();
+  assert.equal(globalThis.__fin.calls.length, 2);
+  assert.ok(!scopes.includes(null) && !scopes.includes('null'), 'never an unscoped call');
+  assert.equal(new Set(scopes).size, 2);
+  assert.deepEqual(sum, { insuranceCollections: 10, patientCollections: 6, totalCollections: 16 });
+  globalThis.__fin = { calls: [], reply, override: (name, args) => (name === 'ascendApi.getCollections' && (args[2] === scopes[0] ? { message: 'unavailable' } : full)) || undefined };
+  await assert.rejects(service.fetchFinancialReportForOffices('getCollections', '2026-01-01', '2026-01-31', [BRICK, BARNEGAT]), /unavailable/);
+});
+
+// Office scope: only the explicit all-office state means all; an empty or
+// unmapped selection is withheld, never sent unscoped.
+const QA_LIKE = '00000000-0000-4000-8000-0000000000aa'; // synthetic, deliberately unmapped
+const BRICK_ID = '54626997-57c2-4934-8743-1dabb4d176f4';
+
+test('office scope: explicit all, mapped offices, and everything else withheld', () => {
+  assert.deepEqual(service.resolveFinancialOfficeScope(['all']), { all: true, officeIds: [], locationIds: [] });
+  assert.deepEqual(service.resolveFinancialOfficeScope([BRICK_ID]).locationIds, ['14000000000435']);
+  for (const bad of [[], null, undefined, [''], [null], [QA_LIKE], ['all', BRICK_ID], [BRICK_ID, QA_LIKE], 'all']) {
+    assert.throws(() => service.resolveFinancialOfficeScope(bad), { name: 'OfficeScopeError' }, JSON.stringify(bad));
+  }
+  assert.throws(() => service.resolveLocationId([QA_LIKE]), { name: 'OfficeScopeError' });
+  assert.equal(service.resolveLocationId(['all']), null);
+  assert.equal(service.locationListParam(['all']), null);
+  assert.equal(service.locationListParam([BRICK_ID, '1c719b5b-fd77-4da8-a1b9-2209f1cea63e']), '14000000000435,14000000000434');
+  assert.throws(() => service.singleLocationParam([BRICK_ID, '1c719b5b-fd77-4da8-a1b9-2209f1cea63e']), { name: 'OfficeScopeError' });
+});
+
+test('shared report call: an empty or unmapped office scope makes no request at all', async () => {
+  for (const bad of [[], [QA_LIKE], ['all', QA_LIKE]]) {
+    globalThis.__fin = { calls: [], reply };
+    await assert.rejects(service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', bad), { name: 'OfficeScopeError' });
+    assert.deepEqual(globalThis.__fin.calls, [], JSON.stringify(bad));
+  }
+  globalThis.__fin = { calls: [], reply };
+  await service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', ['all']);
+  assert.deepEqual(globalThis.__fin.calls.map((c) => [c[0], c[c.length - 1]]), [['ascendApi.getProduction', 'null']]);
+});
+
+test('goal context: an empty or mixed selection is rejected without reading goals', async () => {
+  const offices = [{ id: BRICK_ID, name: 'Office B' }];
+  for (const bad of [[], null, ['all', BRICK_ID], [QA_LIKE]]) {
+    globalThis.__fin = { calls: [], reply };
+    await assert.rejects(service.getFinancialGoalContext(offices, bad, '2026-01'), /unavailable/);
+    assert.deepEqual(globalThis.__fin.calls, [], JSON.stringify(bad));
+  }
+});
+
+test('single-office account whose office has no verified location: withheld, zero Finance requests', async () => {
+  const c = document.createElement('div');
+  const r = await render(current, { profile: { id: 'u-om', role: 'office_manager' }, permissions: perms(['finance.finance.view']), office: QA_LIKE, canSwitch: false });
+  const api = finance(r).filter(([n]) => n.startsWith('ascendApi.') || n === 'db.getFinancialGoalContext' || n === 'db.getAccessibleOffices');
+  assert.deepEqual(api, []);
+  assert.match(r.text, /withheld because the selected office could not be matched/);
+  void c;
 });

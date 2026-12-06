@@ -4,7 +4,7 @@ import Select from '../../../components/ui/Select';
 import Button from '../../../components/ui/Button';
 import { supabase } from '../../../lib/supabase';
 import { ascendApi } from '../../../services/ascendApi';
-import { getLocationIdByOfficeId } from '../../../constants/offices';
+import { locationListParam } from '../../../services/dentrixNormalizedService';
 import { format, parse, isValid, isAfter } from 'date-fns';
 import FinancialDatePicker from './FinancialDatePicker';
 
@@ -85,10 +85,8 @@ const FilterPanel = ({
     if (!appliedDateRange?.start || !appliedDateRange?.end) return;
     setLoadingProviders(true);
     try {
-      const locationId =
-        appliedOffices?.length === 1 && appliedOffices?.[0] !== 'all'
-          ? getLocationIdByOfficeId(appliedOffices?.[0])
-          : null;
+      // Throws (no request) unless the selection is verified offices or the explicit all-office state.
+      const locationId = locationListParam(appliedOffices);
       const data = await ascendApi?.getFinancialFilterOptions(
         appliedDateRange?.start,
         appliedDateRange?.end,

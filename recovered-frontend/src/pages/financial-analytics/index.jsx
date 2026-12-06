@@ -24,7 +24,7 @@ import { useNavigate } from 'react-router-dom';
 import { useOffice } from '../../contexts/OfficeContext';
 import YearComparisonPanel from '../../components/YearComparisonPanel';
 import { ascendApi } from '../../services/ascendApi';
-import { fetchFinancialReportForOffices } from '../../services/dentrixNormalizedService';
+import { fetchFinancialReportForOffices, resolveFinancialOfficeScope, locationListParam } from '../../services/dentrixNormalizedService';
 import { monthLabel } from '../../services/kpiService';
 import { getLocationIdByOfficeId } from '../../constants/offices';
 import { AccessDenied } from '../../hooks/useRbacGuard';
@@ -113,6 +113,21 @@ const FinancialAnalyticsContent = ({ permissions }) => {
   const [monthlyTrendError, setMonthlyTrendError] = useState(null);
 
   const isSuperAdmin = userProfile?.role === 'super_admin';
+  // A single-office account must not request anything until its own office is
+  // applied (the first render starts from 'all' before the office sync below).
+  const officeScopePending = !canSwitchOffice
+    && !(selectedOfficeId && appliedOffices?.length === 1 && appliedOffices?.[0] === selectedOfficeId);
+  // The applied selection must be the explicit all-office state (only for
+  // accounts that may switch offices) or offices with a verified location
+  // mapping. Anything else withholds every Finance request on this page.
+  const officeScopeInvalid = !officeScopePending && (() => {
+    try {
+      return resolveFinancialOfficeScope(appliedOffices).all && !canSwitchOffice;
+    } catch {
+      return true;
+    }
+  })();
+  const officeScopeHeld = officeScopePending || officeScopeInvalid;
 
   // ── Financial Analytics section-tab permission map ──────────────────────────
   const FA_TAB_PERMISSION_MAP = {
@@ -194,7 +209,8 @@ const FinancialAnalyticsContent = ({ permissions }) => {
   React.useEffect(() => {
     let active = true;
     setGoalData(null);
-    if (!userProfile || appliedAnalysisMode !== 'trend') return () => { active = false; };
+    if (officeScopeInvalid) { setGoalData({ error: 'Production goals are unavailable for the selected office.' }); return () => { active = false; }; }
+    if (!userProfile || officeScopePending || appliedAnalysisMode !== 'trend') return () => { active = false; };
     setGoalData({ loading: true });
     const loadGoalContext = async () => {
       try {
@@ -208,7 +224,7 @@ const FinancialAnalyticsContent = ({ permissions }) => {
     };
     loadGoalContext();
     return () => { active = false; };
-  }, [userProfile, appliedOffices, appliedDateRange, appliedAnalysisMode]);
+  }, [userProfile, appliedOffices, appliedDateRange, appliedAnalysisMode, officeScopePending, officeScopeInvalid]);
 
 
   // Fetch last 12 months trend data from middleware API — uses APPLIED office state
@@ -219,16 +235,15 @@ const FinancialAnalyticsContent = ({ permissions }) => {
       setMonthlyTrendError(null);
       try {
         const months = getFinancialTrendPeriods(appliedDateRange?.end);
-        const locationId = appliedOffices?.length === 1 && appliedOffices?.[0] !== 'all'
-          ? getLocationIdByOfficeId(appliedOffices?.[0])
-          : null;
+        // The trend is 12 monthly observations or nothing: never a shorter series.
+        if (months?.length !== 12) throw new Error('Financial trend period is invalid.');
+        const amount = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
         const results = await Promise.all(
           months?.map(({ year, month, startDate, endDate }) => {
             return Promise.all([
               fetchFinancialReportForOffices('getProduction', startDate, endDate, appliedOffices),
               fetchFinancialReportForOffices('getCollections', startDate, endDate, appliedOffices),
-              ascendApi?.getPatients(startDate, endDate, locationId)?.catch(() => null),
-            ])?.then(([prod, coll, patients]) => {
+            ])?.then(([prod, coll]) => {
               const total = coll?.totalCollections ?? coll?.collections;
               if (prod?.error || coll?.error || typeof prod?.netProduction !== 'number' || !Number.isFinite(prod.netProduction)
                 || typeof total !== 'number' || !Number.isFinite(total)) {
@@ -238,14 +253,14 @@ const FinancialAnalyticsContent = ({ permissions }) => {
               month: monthLabel(year, month),
               startDate, endDate,
               productionAvailable: prod?.netProduction != null && Number.isFinite(Number(prod.netProduction)),
-              // UCR / Gross Production — full billed fee before reductions
-              ucrProduction: prod?.grossProduction ?? 0,
+              // UCR / Gross Production — full billed fee before reductions.
+              // Missing source values stay null (unavailable), never 0.
+              ucrProduction: amount(prod?.grossProduction),
               // Net Production — after adjustments (primary display metric)
               revenue: prod?.netProduction ?? 0,
               // Production Adjustments — reductions (displayed as positive for chart)
-              adjustments: Math.abs(prod?.adjustments ?? prod?.writeOffs ?? 0),
+              adjustments: (() => { const a = amount(prod?.adjustments ?? prod?.writeOffs); return a == null ? null : Math.abs(a); })(),
               collections: Math.abs(coll?.totalCollections ?? coll?.collections ?? 0),
-              newPatients: patients?.newPatients ?? 0,
               });
             });
           })
@@ -259,21 +274,26 @@ const FinancialAnalyticsContent = ({ permissions }) => {
       }
     };
     let current = true;
+    if (officeScopePending) return () => { current = false; };
+    if (officeScopeInvalid) {
+      setMonthlyTrendData([]);
+      setMonthlyTrendLoading(false);
+      setMonthlyTrendError('Financial trend is unavailable because the selected office could not be verified.');
+      return () => { current = false; };
+    }
     loadMonthlyTrend();
     return () => { current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshKey, appliedOffices?.join(','), appliedDateRange?.end]);
+  }, [refreshKey, appliedOffices?.join(','), appliedDateRange?.end, officeScopePending, officeScopeInvalid]);
 
   // Fetch filter options for Service Categories (serviceCategories + serviceCategoryMapping)
   // Re-fetches when applied date range or applied offices change
   React.useEffect(() => {
     const loadFilterOptions = async () => {
+      if (officeScopeHeld) { setFilterOptions(null); return; }
       if (!appliedDateRange?.start || !appliedDateRange?.end) return;
       try {
-        const locationId =
-          appliedOffices?.length === 1 && appliedOffices?.[0] !== 'all'
-            ? getLocationIdByOfficeId(appliedOffices?.[0])
-            : null;
+        const locationId = locationListParam(appliedOffices);
         const opts = await ascendApi?.getFinancialFilterOptions(
           appliedDateRange?.start,
           appliedDateRange?.end,
@@ -285,7 +305,7 @@ const FinancialAnalyticsContent = ({ permissions }) => {
       }
     };
     loadFilterOptions();
-  }, [appliedDateRange?.start, appliedDateRange?.end, appliedOffices?.join(',')]);
+  }, [appliedDateRange?.start, appliedDateRange?.end, appliedOffices?.join(','), officeScopeHeld]);
 
   // Real-time subscriptions — daily_entries disabled (quarantined sections)
   const { isPulsing, isConnected: rtConnected } = useRealtimeSubscription(
@@ -464,6 +484,13 @@ const FinancialAnalyticsContent = ({ permissions }) => {
             )}
           </div>
 
+          {officeScopeHeld ? (
+            <div role="status" className="p-6 bg-card border border-border rounded-lg text-sm text-muted-foreground">
+              {officeScopePending
+                ? 'Loading your office…'
+                : 'Financial data is withheld because the selected office could not be matched to its practice-management location.'}
+            </div>
+          ) : (<>
           {/* Service Categories subtab */}
           {activeSectionTab === 'service_categories' && (
             <FinancialSectionBoundary section="Service Categories">
@@ -692,6 +719,7 @@ const FinancialAnalyticsContent = ({ permissions }) => {
               </div>
             </>
           )}
+          </>)}
         </div>
       </main>
     </div>
