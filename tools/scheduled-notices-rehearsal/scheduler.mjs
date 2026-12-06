@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyReceipt } from './receipts.mjs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CronExpressionParser } from 'cron-parser';
 
@@ -34,22 +35,24 @@ export async function tick(client, clock) {
   }
 }
 
-export async function drain(client, receiver) {
+export async function drain(client, receiver, verificationKeys) {
   let sent = 0;
   for (;;) {
     await client.query('BEGIN');
     try {
       const { rows } = await client.query(
-        'SELECT id,kind,bearer FROM rehearsal.queue WHERE NOT acknowledged AND NOT cancelled ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED'
+        'SELECT id,kind,bearer,scheduled_at FROM rehearsal.queue WHERE NOT acknowledged AND NOT cancelled ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED'
       );
       if (!rows.length) {
         await client.query('COMMIT');
         return sent;
       }
       const [row] = rows;
-      const reply = await receiver.send(row.kind, row.bearer, String(row.id));
+      const instant = row.scheduled_at.toISOString();
+      const reply = await receiver.send(row.kind, row.bearer, instant);
       assert.equal(reply.status, 204);
       assert.equal(reply.mode, 'canary');
+      assert.ok(verifyReceipt(verificationKeys, row.kind, instant, reply.receipt), 'Unauthenticated canary receipt');
       await client.query('UPDATE rehearsal.queue SET acknowledged = true, bearer = NULL WHERE id = $1', [row.id]);
       await client.query('COMMIT');
       sent++;
