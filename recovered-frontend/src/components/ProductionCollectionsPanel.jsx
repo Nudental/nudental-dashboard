@@ -8,6 +8,19 @@ const fmt = (val) =>
     ? `$${Number(val)?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     : '—';
 
+// Daily mode with a supplied office list: one office reads that office only.
+// There is no authorized multi-office daily aggregate, so two or more offices
+// (or any invalid entry) are unavailable and nothing is fetched. Without a
+// list (undefined) the existing single-office / all-office path is unchanged.
+export const readScopedDailySummary = async (api, date, selectedLocations, fallbackLocation) => {
+  if (selectedLocations === undefined) return api.getDailySummary(date, fallbackLocation);
+  const ids = Array.isArray(selectedLocations) ? [...new Set(selectedLocations)] : [];
+  if (ids.length !== 1 || typeof ids[0] !== 'string' || !ids[0]) {
+    throw new Error('Daily production and collections are unavailable for this office selection.');
+  }
+  return api.getDailySummary(date, ids[0]);
+};
+
 const readScopedMonthlySummary = async (api, start, end, selectedLocations, fallbackLocation) => {
   const ids = selectedLocations === undefined ? [fallbackLocation] : [...new Set(selectedLocations)];
   if (!ids.length || (!(ids.length === 1 && ids[0] === null) && ids.some(id => typeof id !== 'string' || !id))) {
@@ -34,7 +47,7 @@ const readScopedMonthlySummary = async (api, start, end, selectedLocations, fall
  *   startDate: string (YYYY-MM-DD) — required for monthly mode
  *   endDate: string (YYYY-MM-DD) — required for monthly mode
  *   locationId: string | null — Dentrix Ascend locationId (null = all offices)
- *   locationIds: optional selected location list for monthly combined-office reports
+ *   locationIds: optional selected location list (monthly: combined; daily: one office only, else unavailable)
  *   officeId: string | null — Supabase office UUID (auto-resolves locationId if provided)
  *   className: string — optional extra wrapper class
  */
@@ -74,7 +87,7 @@ const ProductionCollectionsPanel = ({
     try {
       if (mode === 'daily') {
         const effectiveDate = date || format(new Date(), 'yyyy-MM-dd');
-        const data = await ascendApi?.getDailySummary(effectiveDate, resolvedLocationId);
+        const data = await readScopedDailySummary(ascendApi, effectiveDate, locationIds, resolvedLocationId);
         if (!isCurrent()) return;
         setProduction({
           grossProduction: data?.grossProduction ?? data?.production?.gross ?? null,

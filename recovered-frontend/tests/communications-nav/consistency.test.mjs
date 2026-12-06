@@ -141,7 +141,8 @@ test('the clinical route shell never grants messaging', () => {
 
 test('other search items keep their existing role and permission rules', () => {
   const staff = ENTITLED['general staff'];
-  const before = [...searched(staff, NONE)].filter((id) => !ITEMS.includes(id));
+  // Office Performance follows the sidebar's scoped staff rule (tests/office-performance-search).
+  const before = [...searched(staff, NONE)].filter((id) => !ITEMS.includes(id) && id !== 'office-performance');
   for (const id of before) {
     const child = item(id);
     if (child?.roles) assert.ok(child.roles.includes('staff'), id);

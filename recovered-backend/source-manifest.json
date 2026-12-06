@@ -743,8 +743,8 @@
   {
     "source_file": "middleware/api_identity.py",
     "sha256": "65a03c6c359e613a3a37ac041e76cb71d6592745527e4e28d12be7b6e57e5856",
-    "template_sha256": "65a03c6c359e613a3a37ac041e76cb71d6592745527e4e28d12be7b6e57e5856",
-    "round_trip_exact": true,
+    "template_sha256": "8e6aebd633d10963522488273d255ca568db2373ef5c80468652273c904011f5",
+    "round_trip_exact": false,
     "introduced": "phase6-api-identity",
     "bytes": 13258
   },

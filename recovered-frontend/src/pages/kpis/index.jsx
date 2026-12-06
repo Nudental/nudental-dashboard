@@ -3,7 +3,6 @@ import Breadcrumb from '../../components/layout/Breadcrumb';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import {
-  fetchKpiOffices,
   fetchKpiSummary,
   fetchSparklineData,
   fetchGoalVsActual,
@@ -19,6 +18,7 @@ import {
   fetchSpecialtyKpis,
   fetchServiceCategoryFilterOptions,
   fetchSpecialtyProviderKpis,
+  sumCompleteNullable,
 } from '../../services/kpiService';
 import { supabase } from '../../lib/supabase';
 import { ascendApi } from '../../services/ascendApi';
@@ -38,6 +38,7 @@ import { getLocationIdByOfficeId } from '../../constants/offices';
 import useRolePermissions from '../../hooks/useRolePermissions';
 import { AccessDenied } from '../../hooks/useRbacGuard';
 import PageAccessGate from '../../components/PageAccessGate';
+import { resolveKpiOfficeScope, clampKpiOfficeSelection } from './kpiOfficeScope';
 import { AlertTriangle, RefreshCw, X } from 'lucide-react';
 
 const ALLOWED_ROLES = ['super_admin', 'admin', 'regional_manager', 'regional_clinical_manager'];
@@ -56,7 +57,19 @@ const KPI_TABS = [
   { id: 'specialty_providers', label: 'Specialty Providers' },
 ];
 
-const KpisDashboardContent = () => {
+export const sumNumericFields = (items, keys) => {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  if (items.length === 1) return items[0] || null;
+  const valid = items.filter((item) => item && typeof item === 'object');
+  if (valid.length !== items.length) return null;
+  const out = {};
+  keys.forEach((key) => {
+    out[key] = sumCompleteNullable(valid.map((item) => item?.[key]));
+  });
+  return out;
+};
+
+const KpisDashboardContent = ({ scopedOffices = [], isOfficeScoped = false }) => {
   const { userProfile, loading: authLoading, profileLoading } = useAuth();
   const navigate = useNavigate();
   const { hasPermission, loading: permLoading } = useRolePermissions();
@@ -69,17 +82,21 @@ const KpisDashboardContent = () => {
     return KPI_TABS?.filter(tab => hasPermission(TAB_PERMISSION_MAP?.[tab?.id]));
   }, [isSuperAdmin, hasPermission, permLoading]);
 
+  const initialSelectedIds = isOfficeScoped
+    ? scopedOffices.map((o) => o?.id).filter(Boolean)
+    : [];
+
   const [activeKpiTab, setActiveKpiTab] = useState('main');
   const [period, setPeriod] = useState('last_month');
-  const [offices, setOffices] = useState([]);
-  const [selectedOfficeIds, setSelectedOfficeIds] = useState([]);
+  const [offices, setOffices] = useState(scopedOffices);
+  const [selectedOfficeIds, setSelectedOfficeIds] = useState(initialSelectedIds);
   const [officeDropdownOpen, setOfficeDropdownOpen] = useState(false);
   const officeDropdownRef = useRef(null);
 
   // Global filter bar state
   const [globalFilters, setGlobalFilters] = useState({
     datePreset: 'last_month',
-    selectedOfficeIds: [],
+    selectedOfficeIds: initialSelectedIds,
     lineOfBusiness: [],
     viewBy: 'location',
     customStartDate: null,
@@ -127,7 +144,7 @@ const KpisDashboardContent = () => {
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [tableLoading, setTableLoading] = useState(true);
   const [trendLoading, setTrendLoading] = useState(true);
-  const [officesLoading, setOfficesLoading] = useState(true);
+  const [officesLoading, setOfficesLoading] = useState(false);
 
   // V729B: API error/retry banner state
   const [coreApiFailedEndpoints, setCoreApiFailedEndpoints] = useState([]);
@@ -147,20 +164,11 @@ const KpisDashboardContent = () => {
     }
   }, [allowedKpiTabs, activeKpiTab, permLoading, isSuperAdmin]);
 
-  // Load offices
+  // Keep offices synced to pre-resolved scope (resolved before mount in KpisScopedMount)
   useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await fetchKpiOffices();
-        setOffices(data || []);
-      } catch (e) {
-        console.error('Failed to load offices:', e);
-      } finally {
-        setOfficesLoading(false);
-      }
-    };
-    load();
-  }, []);
+    setOffices(scopedOffices);
+    setOfficesLoading(false);
+  }, [scopedOffices]);
 
   // Close office dropdown on outside click
   useEffect(() => {
@@ -175,6 +183,10 @@ const KpisDashboardContent = () => {
 
   // Fetch aggregated goals for selected offices + period
   const fetchAggregatedGoals = useCallback(async (dateRange, officeIds) => {
+    if (isOfficeScoped && (!Array.isArray(officeIds) || officeIds.length === 0)) {
+      setGoals({ production: 0, collections: null, newPatients: 0 });
+      return;
+    }
     try {
       const { startYear, startMonth, endYear, endMonth } = dateRange;
       const monthYears = [];
@@ -252,7 +264,7 @@ const KpisDashboardContent = () => {
       console.error('Failed to load goals:', e);
       setGoals({ production: 0, collections: 0, newPatients: 0 });
     }
-  }, []);
+  }, [isOfficeScoped]);
 
   // Main data fetch
   const loadData = useCallback(async () => {
@@ -287,10 +299,56 @@ const KpisDashboardContent = () => {
       endDate = built?.endDate;
     }
 
-    const officeIds = selectedOfficeIds;
+    const officeIds = clampKpiOfficeSelection(selectedOfficeIds, scopedOffices, isOfficeScoped);
+    if (isOfficeScoped && officeIds.length === 0) {
+      setSummaryLoading(false);
+      setTableLoading(false);
+      setTrendLoading(false);
+      setHygieneLoading(false);
+      setDoctorLoading(false);
+      setProvidersLoading(false);
+      setSpecialtyLoading(false);
+      setSpecialtyProvidersLoading(false);
+      return;
+    }
 
-    // P0-5 FIX: resolve Dentrix locationId from selected Supabase office UUID
-    const dentrixLocationId = officeIds?.length === 1 ? getLocationIdByOfficeId(officeIds?.[0]) : null;
+    // Resolve Dentrix locationIds strictly for selected offices (never null for scoped managers)
+    const explicitLocationIds = officeIds.length > 0
+      ? officeIds.map((id) => getLocationIdByOfficeId(id)).filter(Boolean)
+      : [];
+    if (officeIds.length > 0 && explicitLocationIds.length === 0) {
+      setSummaryLoading(false);
+      setTableLoading(false);
+      setTrendLoading(false);
+      setHygieneLoading(false);
+      setDoctorLoading(false);
+      setProvidersLoading(false);
+      setSpecialtyLoading(false);
+      setSpecialtyProvidersLoading(false);
+      return;
+    }
+    const targetLocations = officeIds.length > 0 ? explicitLocationIds : [null];
+    const fetchScopedPatients = () => Promise.all(
+      targetLocations.map((locId) => ascendApi?.getPatients(startDate, endDate, locId)?.catch(() => null))
+    ).then((items) => {
+      // Single-office ([locId]) and practice-wide ([null]) responses stay intact.
+      if (items.length <= 1) return items[0] || null;
+      // Multi-office subset: sum additive newPatients only; distinct active/unique
+      // people cannot be established by summing per-office counts.
+      const additive = sumNumericFields(items, ['newPatients']);
+      return {
+        newPatients: additive?.newPatients ?? null,
+        activePatients: null,
+        uniquePatients: null,
+        activePatientsUnavailableReason: 'multi_office_distinct_patients',
+      };
+    });
+    const fetchScopedProduction = () => Promise.all(
+      targetLocations.map((locId) => ascendApi?.getProduction(startDate, endDate, locId)?.catch(() => null))
+    ).then((items) => sumNumericFields(items, ['grossProduction', 'netProduction', 'net_production', 'adjustments', 'writeOffs']));
+    const fetchScopedAppointments = () => Promise.all(
+      targetLocations.map((locId) => fetchAppointmentsSummary({ startDate, endDate, locationId: locId }))
+    ).then((items) => sumNumericFields(items, ['brokenAppointments', 'broken', 'noShow', 'cancelled', 'cancelledByOffice', 'completed', 'totalScheduled']));
 
     setSummaryLoading(true);
     setTableLoading(true);
@@ -312,28 +370,29 @@ const KpisDashboardContent = () => {
 
     // ── PHASE 1: Core KPI data (fast endpoints) ──────────────────────────────
     const corePromise = Promise.allSettled([
-      fetchKpiSummary({ ...dateRange, officeIds }),                                          // [0] summary
-      fetchGoalVsActual({ ...dateRange, officeIds }),                                        // [1] table
-      fetchSparklineData({ officeIds }),                                                     // [2] sparkline
-      ascendApi?.getPatients(startDate, endDate, dentrixLocationId)?.catch(() => null),      // [3] patients
-      ascendApi?.getProduction(startDate, endDate, dentrixLocationId)?.catch(() => null),    // [4] production
-      fetchAppointmentsSummary({ startDate, endDate, locationId: dentrixLocationId }),       // [5] appointments
+      fetchKpiSummary({ ...dateRange, officeIds, requireExplicitOffices: isOfficeScoped }),      // [0] summary
+      fetchGoalVsActual({ ...dateRange, officeIds, requireExplicitOffices: isOfficeScoped }),    // [1] table
+      fetchSparklineData({ officeIds, requireExplicitOffices: isOfficeScoped }),                 // [2] sparkline
+      fetchScopedPatients(),                                                                     // [3] patients
+      fetchScopedProduction(),                                                                   // [4] production
+      fetchScopedAppointments(),                                                                 // [5] appointments
     ]);
 
     // ── PHASE 2: Slow/optional data (independent — does not block Phase 1) ───
     const slowPromise = Promise.allSettled([
-      fetchTrendDataPerOffice({ officeIds }),                                                // [0] trend
-      fetchHygieneKpis({ startDate, endDate, officeIds }),                                  // [1] hygiene
-      fetchDoctorKpis({ startDate, endDate, officeIds }),                                   // [2] doctor
-      fetchProvidersHeatmap({ startDate, endDate, officeIds }),                             // [3] providers
-      fetchHygieneRetentionMetrics({ startDate, endDate, officeIds }),                      // [4] retention
-      fetchHygieneProcedureMetrics({ startDate, endDate, officeIds }),                      // [5] procedure
-      fetchSpecialtyKpis({ startDate, endDate, officeIds }),                                // [6] specialty
-      fetchServiceCategoryFilterOptions({ startDate, endDate, officeIds }),                 // [7] specialty filters
+      fetchTrendDataPerOffice({ officeIds, requireExplicitOffices: isOfficeScoped }),            // [0] trend
+      fetchHygieneKpis({ startDate, endDate, officeIds, requireExplicitOffices: isOfficeScoped }), // [1] hygiene
+      fetchDoctorKpis({ startDate, endDate, officeIds, requireExplicitOffices: isOfficeScoped }),  // [2] doctor
+      fetchProvidersHeatmap({ startDate, endDate, officeIds, requireExplicitOffices: isOfficeScoped }), // [3] providers
+      fetchHygieneRetentionMetrics({ startDate, endDate, officeIds, requireExplicitOffices: isOfficeScoped }), // [4] retention
+      fetchHygieneProcedureMetrics({ startDate, endDate, officeIds, requireExplicitOffices: isOfficeScoped }), // [5] procedure
+      fetchSpecialtyKpis({ startDate, endDate, officeIds, requireExplicitOffices: isOfficeScoped }), // [6] specialty
+      fetchServiceCategoryFilterOptions({ startDate, endDate, officeIds, requireExplicitOffices: isOfficeScoped }), // [7] specialty filters
       fetchSpecialtyProviderKpis({                                                          // [8] specialty providers
         startDate,
         endDate,
         officeIds,
+        requireExplicitOffices: isOfficeScoped,
         providerType: specialtyProviderTypeFilter !== 'all' ? specialtyProviderTypeFilter : null,
         specialtyGroup: specialtyGroupFilter !== 'all' ? specialtyGroupFilter : null,
       }),
@@ -451,13 +510,13 @@ const KpisDashboardContent = () => {
       setSpecialtyLoading(false);
       setSpecialtyProvidersLoading(false);
     }
-  }, [period, selectedOfficeIds, fetchAggregatedGoals, specialtyProviderTypeFilter, specialtyGroupFilter, globalFilters]);
+  }, [period, selectedOfficeIds, scopedOffices, isOfficeScoped, fetchAggregatedGoals, specialtyProviderTypeFilter, specialtyGroupFilter, globalFilters]);
 
   useEffect(() => {
     if (authLoading || !userProfile) return;
-    if (!ALLOWED_ROLES?.includes(userProfile?.role)) return;
+    if (isOfficeScoped && selectedOfficeIds.length === 0) return;
     loadData()?.catch((e) => console.warn('[KPIs useEffect] loadData error:', e));
-  }, [loadData, authLoading, userProfile]);
+  }, [loadData, authLoading, userProfile, isOfficeScoped, selectedOfficeIds]);
 
   const toggleOffice = (id) => {
     setSelectedOfficeIds((prev) =>
@@ -489,7 +548,11 @@ const KpisDashboardContent = () => {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold text-foreground">KPIs</h1>
-              <p className="text-sm text-muted-foreground mt-0.5">Key performance indicators across all offices</p>
+              <p className="text-sm text-muted-foreground mt-0.5">
+                {isOfficeScoped
+                  ? (offices.length === 1 ? `Key performance indicators for ${offices[0]?.name}` : 'Key performance indicators for your assigned offices')
+                  : 'Key performance indicators across all offices'}
+              </p>
             </div>
           </div>
 
@@ -547,25 +610,28 @@ const KpisDashboardContent = () => {
             offices={offices}
             filters={globalFilters}
             disableLineOfBusiness={true}
+            allowAllLocations={!isOfficeScoped}
             onFiltersChange={(newFilters) => {
-              setGlobalFilters(newFilters);
+              const clampedIds = clampKpiOfficeSelection(newFilters?.selectedOfficeIds, scopedOffices, isOfficeScoped);
+              const nextFilters = { ...newFilters, selectedOfficeIds: clampedIds };
+              setGlobalFilters(nextFilters);
               const presetMap = {
                 this_month: 'this_month',
                 last_month: 'last_month',
                 this_quarter: 'this_quarter',
                 ytd: 'ytd',
               };
-              if (newFilters?.datePreset === 'custom') {
+              if (nextFilters?.datePreset === 'custom') {
                 // Custom date range — period state is not used; loadData reads from globalFilters directly
                 setPeriod('last_month'); // keep period as fallback default
-              } else if (presetMap?.[newFilters?.datePreset]) {
-                setPeriod(presetMap?.[newFilters?.datePreset]);
+              } else if (presetMap?.[nextFilters?.datePreset]) {
+                setPeriod(presetMap?.[nextFilters?.datePreset]);
               }
-              setSelectedOfficeIds(Array.isArray(newFilters?.selectedOfficeIds) ? newFilters?.selectedOfficeIds : []);
+              setSelectedOfficeIds(clampedIds);
               // View By: 'provider_type' → switch to Providers tab; 'location' → back to main
-              if (newFilters?.viewBy === 'provider_type' && activeKpiTab !== 'providers') {
+              if (nextFilters?.viewBy === 'provider_type' && activeKpiTab !== 'providers') {
                 setActiveKpiTab('providers');
-              } else if (newFilters?.viewBy === 'location' && activeKpiTab === 'providers') {
+              } else if (nextFilters?.viewBy === 'location' && activeKpiTab === 'providers') {
                 setActiveKpiTab('main');
               }
             }}
@@ -613,15 +679,19 @@ const KpisDashboardContent = () => {
                 {(() => {
                   const { startDate: kpiStart, endDate: kpiEnd } = buildDateRangeStrings(period);
                   const isDaily = period === 'today' || period === 'yesterday';
-                  const singleOfficeId = selectedOfficeIds?.length === 1 ? selectedOfficeIds?.[0] : null;
+                  const effectiveIds = clampKpiOfficeSelection(selectedOfficeIds, scopedOffices, isOfficeScoped);
+                  const selectedLocIds = effectiveIds.map((id) => getLocationIdByOfficeId(id)).filter(Boolean);
+                  const singleOfficeId = effectiveIds.length === 1 ? effectiveIds[0] : null;
                   const locId = singleOfficeId ? getLocationIdByOfficeId(singleOfficeId) : null;
+                  if (isOfficeScoped && selectedLocIds.length === 0) return null;
                   return (
                     <ProductionCollectionsPanel
                       mode={isDaily ? 'daily' : 'monthly'}
                       date={isDaily ? kpiStart : undefined}
                       startDate={!isDaily ? kpiStart : undefined}
                       endDate={!isDaily ? kpiEnd : undefined}
-                      locationIdProp={locId}
+                      locationId={locId}
+                      locationIds={effectiveIds.length > 0 ? selectedLocIds : undefined}
                       officeId={singleOfficeId}
                       periodLabel={period}
                       onDataLoaded={() => {}}
@@ -695,9 +765,80 @@ const KpisDashboardContent = () => {
   );
 };
 
-// Same access rule as before, decided before the page body mounts. Under
-// 39e3486, regional_clinical_manager is routed to /my-office-scorecard in
-// MainLayout before this page mounts.
+// Resolve account-bound office scope BEFORE mounting any KPI data/widgets.
+// Empty, wildcard-only, unknown, inactive, unapproved, or failed assignment
+// resolution never mounts KpisDashboardContent or issues an all-office query.
+const KpisScopedMount = () => {
+  const { user, userProfile } = useAuth();
+  const principalKey = user?.id && userProfile?.id === user.id
+    ? `${userProfile.id}\0${userProfile.role || ''}\0${userProfile.office_id || ''}\0${userProfile.is_active}\0${userProfile.is_approved}\0${userProfile.status || ''}`
+    : null;
+  const [scopeState, setScopeState] = useState({ key: null, isOfficeScoped: true, offices: [], error: false });
+
+  useEffect(() => {
+    if (!principalKey) return undefined;
+    let active = true;
+    resolveKpiOfficeScope(userProfile)
+      .then((resolved) => {
+        if (!active) return;
+        if (!resolved || typeof resolved !== 'object' || !Array.isArray(resolved.offices)) {
+          setScopeState({ key: principalKey, isOfficeScoped: true, offices: [], error: true });
+          return;
+        }
+        setScopeState({
+          key: principalKey,
+          isOfficeScoped: Boolean(resolved.isOfficeScoped),
+          offices: resolved.offices,
+          error: false,
+        });
+      })
+      .catch(() => {
+        if (active) {
+          setScopeState({ key: principalKey, isOfficeScoped: true, offices: [], error: true });
+        }
+      });
+    return () => { active = false; };
+  }, [principalKey, userProfile]);
+
+  if (!principalKey || scopeState.key !== principalKey) {
+    return (
+      <div className="flex items-center justify-center h-64 text-sm text-muted-foreground" role="status">
+        Checking office assignments for KPIs…
+      </div>
+    );
+  }
+
+  if (scopeState.error) {
+    return (
+      <AccessDenied
+        title="Office Scope Unavailable"
+        message="Your office assignments could not be verified for KPIs. Please refresh or contact your administrator."
+      />
+    );
+  }
+
+  if (scopeState.isOfficeScoped && scopeState.offices.length === 0) {
+    return (
+      <AccessDenied
+        title="No Assigned Office"
+        message="KPIs requires an active assigned office on your account. Contact your administrator."
+      />
+    );
+  }
+
+  const mountKey = `${principalKey}\0${scopeState.offices.map((o) => o.id).join(',')}`;
+  return (
+    <KpisDashboardContent
+      key={mountKey}
+      scopedOffices={scopeState.offices}
+      isOfficeScoped={scopeState.isOfficeScoped}
+    />
+  );
+};
+
+// Same access rule as before, decided before office scope and KPI widgets mount.
+// Under 39e3486 / PR #32, regional_clinical_manager routes to /my-office-scorecard
+// in MainLayout before this page mounts.
 const KpisDashboard = () => (
   <PageAccessGate
     label="KPIs Dashboard"
@@ -706,7 +847,7 @@ const KpisDashboard = () => (
       profile?.role === 'super_admin' || ALLOWED_ROLES.includes(profile?.role) || hasPermission('performance.kpis.view')
     }
   >
-    <KpisDashboardContent />
+    <KpisScopedMount />
   </PageAccessGate>
 );
 

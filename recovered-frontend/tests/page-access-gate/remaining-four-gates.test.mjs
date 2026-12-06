@@ -31,9 +31,7 @@ const scorecardFile = path.join(scorecardDir, 'index.jsx');
 const frontendModules = path.resolve(src, '../node_modules');
 
 const EXPLICIT = /^react-router-dom$|contexts\/AuthContext$|hooks\/useRbacGuard$|components\/AppIcon$|lib\/supabase$/;
-let entrySource = '';
-const importsOf = (file) => {
-  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : entrySource;
+const importsOf = (text) => {
   const map = new Map();
   for (const m of text.matchAll(/import\s+([^'";]+?)\s+from\s+['"]([^'"]+)['"]/g)) {
     const [, clause, spec] = m;
@@ -47,7 +45,7 @@ const importsOf = (file) => {
   return map;
 };
 
-function makePlugin({ realPermsFile = null } = {}) {
+function makePlugin({ realPermsFile = null, entryFile, entryText }) {
   return {
     name: 'remaining-four-stubs',
     setup(b) {
@@ -58,6 +56,7 @@ function makePlugin({ realPermsFile = null } = {}) {
         }
         if (/contexts\/AuthContext$/.test(a.path)) return { path: 'auth-ext', namespace: 'ext' };
         if (/lib\/supabase$/.test(a.path)) return { path: realPermsFile ? 'supa-real17' : 'supa-ext', namespace: 'ext' };
+        if (/kpiOfficeScope$/.test(a.path)) return { path: 'kpi-scope-ext', namespace: 'ext' };
         if (EXPLICIT.test(a.path)) return { path: stubs };
         if (a.importer === gate || a.importer === scorecardFile || a.importer === realPermsFile || a.kind === 'entry-point') return undefined;
         if (!a.path.startsWith('.')) return undefined;
@@ -66,7 +65,10 @@ function makePlugin({ realPermsFile = null } = {}) {
         if (resolved === scorecardDir || resolved === scorecardFile || resolved === scorecardFile.replace(/\.jsx$/, '')) {
           return { path: scorecardFile };
         }
-        const entry = importsOf(a.importer).get(a.path) || { def: null, names: new Set() };
+        // esbuild gives an in-memory historical entry its original path. That
+        // file on disk belongs to the current revision and can have other imports.
+        const text = path.resolve(a.importer) === entryFile ? entryText : fs.readFileSync(a.importer, 'utf8');
+        const entry = importsOf(text).get(a.path) || { def: null, names: new Set() };
         return { path: `${a.importer}::${a.path}`, namespace: 'auto', pluginData: entry };
       });
       b.onLoad({ filter: /.*/, namespace: 'ext' }, (a) => {
@@ -100,6 +102,18 @@ function makePlugin({ realPermsFile = null } = {}) {
             loader: 'js',
           };
         }
+        if (a.path === 'kpi-scope-ext') {
+          return {
+            contents: `export const BROAD_KPI_OFFICE_ROLES = ['super_admin', 'admin', 'regional_manager', 'regional_clinical_manager'];
+            export const clampKpiOfficeSelection = (ids, offices, scoped) => (scoped ? (ids?.length ? ids : offices.map((o) => o.id)) : (ids || []));
+            export const resolveKpiOfficeScope = async (profile) => {
+              globalThis.__gate.calls.push('./kpiOfficeScope:resolveKpiOfficeScope');
+              const broad = BROAD_KPI_OFFICE_ROLES.includes(profile?.role);
+              return { isOfficeScoped: !broad, offices: [{ id: '54626997-57c2-4934-8743-1dabb4d176f4', name: 'Brick' }] };
+            };`,
+            loader: 'js',
+          };
+        }
         return undefined;
       });
       b.onLoad({ filter: /.*/, namespace: 'auto' }, (a) => {
@@ -116,7 +130,6 @@ function makePlugin({ realPermsFile = null } = {}) {
 }
 
 async function bundle(pageFile, source, opts = {}) {
-  entrySource = source;
   const dir = path.dirname(path.join(src, pageFile));
   const out = await esbuild.build({
     stdin: {
@@ -134,7 +147,7 @@ async function bundle(pageFile, source, opts = {}) {
     target: 'es2020',
     nodePaths: [path.join(toolchain, 'node_modules'), frontendModules],
     define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env': '{}' },
-    plugins: [makePlugin(opts)],
+    plugins: [makePlugin({ ...opts, entryFile: path.resolve(src, pageFile), entryText: source })],
     logLevel: 'silent',
   });
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gate4-')), 'page.mjs');

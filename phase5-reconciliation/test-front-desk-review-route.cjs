@@ -5,14 +5,14 @@ const esbuild = require(path.join(runtime, 'node_modules/esbuild'));
 const compiled = esbuild.buildSync({
   entryPoints: [path.join(root, 'src/config/navConfig.js')],
   bundle: true, format: 'cjs', platform: 'node', write: false,
-  // These two unrelated gates initialize auth or check personal identifiers.
-  // All other navigation rules, including the clinical route policy, are bundled.
-  external: ['./ownerRegister', './communicationsAccess'],
+  // The owner register initializes auth. The communications and clinical
+  // navigation rules themselves are pure and run with the synthetic profile.
+  external: ['./ownerRegister'],
 }).outputFiles[0].text;
 const isolated = {
   module: {exports: {}},
   require(name) {
-    if (['./ownerRegister', './communicationsAccess'].includes(name)) return {};
+    if (name === './ownerRegister') return {};
     throw new Error('Unexpected navigation dependency ' + name);
   },
 };

@@ -17,8 +17,10 @@ export async function getReviewScope(profile) {
       : supabase.from('staff_workflow_grants').select('permission').eq('user_id', profile.id),
   ]);
   if (assignments.error || named.error) throw new Error('Could not verify office access.');
+  // Office managers: only rows explicitly all_offices === false count, as in the
+  // backend resolver; wildcard and null/missing/non-boolean rows add nothing.
   const memberships = profile.role === 'office_manager'
-    ? assignments.data.filter(assignment => assignment.all_offices !== true)
+    ? assignments.data.filter(assignment => assignment.all_offices === false)
     : assignments.data;
   const ids = [...new Set([profile.office_id, ...memberships.map(assignment => assignment.office_id)].filter(Boolean))];
   const all = memberships.some(assignment => assignment.all_offices === true);

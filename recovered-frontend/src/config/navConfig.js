@@ -537,6 +537,19 @@ export const ROUTE_TO_NAV = NAV_GROUPS?.reduce((acc, group) => {
 }, {});
 
 /**
+ * Office Performance for general staff: active, approved staff reach their
+ * assigned-office operational Performance view (/office-performance ->
+ * StaffOfficeScorecard) independent of the broad Office Performance grant;
+ * inactive or unapproved staff are hidden even with a historical broad flag.
+ * null: not this rule (other roles and items keep their existing rules).
+ * Shared by the sidebar and the search menu so both decide the same way.
+ */
+export function staffOfficePerformanceNavVisible(item, userProfile) {
+  if (item?.id !== 'office-performance' || userProfile?.role !== 'staff') return null;
+  return userProfile?.is_active === true && userProfile?.is_approved === true;
+}
+
+/**
  * Check if a nav item is visible for a given user profile + permissions
  */
 export function isNavItemVisible(item, userProfile, hasPermission) {
@@ -545,9 +558,8 @@ export function isNavItemVisible(item, userProfile, hasPermission) {
   // Performance view (/office-performance -> StaffOfficeScorecard) even when
   // QA's broad Office Performance grant is disabled; inactive/unapproved staff
   // are hidden even with a historical broad flag.
-  if (item?.id === 'office-performance' && userProfile?.role === 'staff') {
-    return userProfile?.is_active === true && userProfile?.is_approved === true;
-  }
+  const staffOfficePerformance = staffOfficePerformanceNavVisible(item, userProfile);
+  if (staffOfficePerformance !== null) return staffOfficePerformance;
   // Super Admin and Ny keep full access; active, approved staff and office
   // managers get read-only views of their assigned office (communicationsAccess).
   const communications = communicationsNavVisible(item, userProfile);
