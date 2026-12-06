@@ -21,7 +21,7 @@ export default function PatientFollowup({ officeCalls = false, communications = 
   // Communications: decided for the signed-in principal only (never a stale profile).
   const principalReady = Boolean(user?.id && userProfile?.id === user.id);
   const access = communications && principalReady ? communicationsAccess(userProfile) : null;
-  const assigned = useCommunicationsOffices(access === 'assigned', user?.id, userProfile?.office_id);
+  const assigned = useCommunicationsOffices(access === 'assigned', user?.id, userProfile?.office_id, userProfile?.role);
   // The chosen office is remembered per account; anything not in the user's own list is ignored.
   const [choice, setChoice] = useState({ who: null, key: null });
   const chosen = choice.who === user?.id ? assigned.offices.find(office => office.key === choice.key) : null;
