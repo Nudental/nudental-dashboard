@@ -24,7 +24,7 @@ import { useNavigate } from 'react-router-dom';
 import { useOffice } from '../../contexts/OfficeContext';
 import YearComparisonPanel from '../../components/YearComparisonPanel';
 import { ascendApi } from '../../services/ascendApi';
-import { fetchFinancialReportForOffices, resolveFinancialOfficeScope, locationListParam } from '../../services/dentrixNormalizedService';
+import { fetchFinancialReportForOffices, resolveFinancialOfficeScope, locationListParam, financialAmount } from '../../services/dentrixNormalizedService';
 import { monthLabel } from '../../services/kpiService';
 import { getLocationIdByOfficeId } from '../../constants/offices';
 import { AccessDenied } from '../../hooks/useRbacGuard';
@@ -237,30 +237,31 @@ const FinancialAnalyticsContent = ({ permissions }) => {
         const months = getFinancialTrendPeriods(appliedDateRange?.end);
         // The trend is 12 monthly observations or nothing: never a shorter series.
         if (months?.length !== 12) throw new Error('Financial trend period is invalid.');
-        const amount = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+        const amount = financialAmount;
         const results = await Promise.all(
           months?.map(({ year, month, startDate, endDate }) => {
             return Promise.all([
               fetchFinancialReportForOffices('getProduction', startDate, endDate, appliedOffices),
               fetchFinancialReportForOffices('getCollections', startDate, endDate, appliedOffices),
             ])?.then(([prod, coll]) => {
-              const total = coll?.totalCollections ?? coll?.collections;
-              if (prod?.error || coll?.error || typeof prod?.netProduction !== 'number' || !Number.isFinite(prod.netProduction)
-                || typeof total !== 'number' || !Number.isFinite(total)) {
+              // Required: net production and total collections, as verified amounts.
+              const net = amount(prod?.netProduction);
+              const total = amount(coll?.totalCollections ?? coll?.collections);
+              if (prod?.error || coll?.error || net === null || total === null) {
                 throw new Error('Monthly financial data is incomplete.');
               }
               return ({
               month: monthLabel(year, month),
               startDate, endDate,
-              productionAvailable: prod?.netProduction != null && Number.isFinite(Number(prod.netProduction)),
+              productionAvailable: true,
               // UCR / Gross Production — full billed fee before reductions.
               // Missing source values stay null (unavailable), never 0.
               ucrProduction: amount(prod?.grossProduction),
               // Net Production — after adjustments (primary display metric)
-              revenue: prod?.netProduction ?? 0,
+              revenue: net,
               // Production Adjustments — reductions (displayed as positive for chart)
               adjustments: (() => { const a = amount(prod?.adjustments ?? prod?.writeOffs); return a == null ? null : Math.abs(a); })(),
-              collections: Math.abs(coll?.totalCollections ?? coll?.collections ?? 0),
+              collections: Math.abs(total),
               });
             });
           })

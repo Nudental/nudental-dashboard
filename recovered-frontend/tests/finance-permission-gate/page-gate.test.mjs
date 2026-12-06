@@ -212,7 +212,7 @@ test('trend: one month without collections makes the whole trend unavailable, ne
 // The trend's multi-office path goes through the shared service; test it directly.
 const service = await (async () => {
   const out = await esbuild.build({
-    stdin: { contents: "export { fetchFinancialReportForOffices, resolveFinancialOfficeScope, resolveLocationId, locationListParam, singleLocationParam } from '../../services/dentrixNormalizedService'; export { getFinancialGoalContext } from " + JSON.stringify(path.join(src, 'services/goalsService.js')) + ";", resolveDir: pageDir, loader: 'js', sourcefile: 'svc.js' },
+    stdin: { contents: "export { financialAmount, fetchFinancialReportForOffices, resolveFinancialOfficeScope, resolveLocationId, locationListParam, singleLocationParam } from '../../services/dentrixNormalizedService'; export { getFinancialGoalContext } from " + JSON.stringify(path.join(src, 'services/goalsService.js')) + ";", resolveDir: pageDir, loader: 'js', sourcefile: 'svc.js' },
     bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2020',
     nodePaths: [path.join(toolchain, 'node_modules')], define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env': '{}' },
     plugins: [plugin], logLevel: 'silent',
@@ -397,4 +397,44 @@ test('multi-office service: totals are never derived from components, and each f
   globalThis.__fin = { calls: [], reply, override: twoOffice({ ...FULL_PROD, grossProduction: true, netProduction: '9' }, FULL_COLL) };
   assert.deepEqual(await service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', TWO),
     { grossProduction: null, netProduction: 18, adjustments: -2 }, 'a boolean is not a number; a numeric string is the existing wire format');
+});
+
+// Source contract for amounts: only finite numbers and plain decimal strings
+// are observations. Anything Number() would quietly turn into 0 is unavailable.
+const MALFORMED = ['', ' ', '\t\n', [], [0], ['5'], {}, true, false, '0x10', '0b1', '0o7', '1,000', '$5', '5 ', ' 5', 'NaN', 'Infinity', '-Infinity', Infinity, NaN, '1e999', null, undefined];
+
+test('amount parser: true zero kept, supported numbers and decimal strings accepted, everything else unavailable', () => {
+  for (const [input, expected] of [[0, 0], [-0, -0], ['0', 0], ['0.00', 0], [-12.5, -12.5], ['-12.5', -12.5], ['+3', 3], ['.5', 0.5], ['5.', 5], ['1e3', 1000], [1e3, 1000]]) {
+    assert.equal(Object.is(service.financialAmount(input), expected), true, JSON.stringify(input));
+  }
+  for (const input of MALFORMED) assert.equal(service.financialAmount(input), null, String(JSON.stringify(input)));
+});
+
+test('multi-office service: malformed amounts are unavailable (null), never 0; a true 0 sums as 0', async () => {
+  for (const bad of MALFORMED) {
+    globalThis.__fin = { calls: [], reply, override: twoOffice({ ...FULL_PROD, grossProduction: bad }, FULL_COLL) };
+    const sum = await service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', TWO);
+    assert.equal(sum.grossProduction, null, String(JSON.stringify(bad)));
+    assert.equal(sum.netProduction, 18);
+  }
+  globalThis.__fin = { calls: [], reply, override: twoOffice({ ...FULL_PROD, grossProduction: 0, adjustments: '0' }, FULL_COLL) };
+  const zero = await service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', TWO);
+  assert.equal(zero.grossProduction, 10); assert.equal(zero.adjustments, -1);
+});
+
+test('trend: whitespace, arrays or booleans in a required field withhold the trend; in an optional field they are null', async () => {
+  for (const bad of [' ', [], true, '0x10']) {
+    for (const [prod, coll] of [[{ ...FULL_PROD, netProduction: bad }, FULL_COLL], [FULL_PROD, { ...FULL_COLL, totalCollections: bad }]]) {
+      const single = trendOf(await render(current, { profile: OWNER, permissions: perms([]), override: (name) => (
+        name === 'ascendApi.getProduction' ? prod : name === 'ascendApi.getCollections' ? coll : undefined) }));
+      assert.match(single.error || '', /unavailable/, `all offices ${JSON.stringify(bad)}`);
+      assert.deepEqual(single.rows, []);
+      const two = trendOf(await twoOfficeTrend(twoOffice(prod, coll)));
+      assert.match(two.error || '', /unavailable/, `two offices ${JSON.stringify(bad)}`);
+    }
+    const optional = trendOf(await render(current, { profile: OWNER, permissions: perms([]), override: (name) => (
+      name === 'ascendApi.getProduction' ? { ...FULL_PROD, grossProduction: bad, adjustments: bad } : name === 'ascendApi.getCollections' ? FULL_COLL : undefined) }));
+    assert.equal(optional.error, null);
+    assert.ok(optional.rows.every((x) => x.ucrProduction === null && x.adjustments === null && x.revenue === 9), JSON.stringify(bad));
+  }
 });
