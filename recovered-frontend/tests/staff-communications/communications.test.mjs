@@ -172,12 +172,19 @@ for (const view of ['office-texts', 'internal-campaigns']) {
     await m.unmount();
   });
 
-  test(`${view}: assignment-only user (no profile office) and an all-office assignment use only confirmed assignments`, async () => {
+  test(`${view}: assignment-only user (no profile office) and wildcard grants use only explicit assignments`, async () => {
     const assignmentOnly = { ...P.general, office_id: null };
     let r = await render(view, { profile: assignmentOnly, db: makeDb({ assignments: { 'u-gen': [{ office_id: BARNEGAT, all_offices: false }] } }) });
     assert.equal(r.frame.searchParams.get('office'), 'barnegat'); assert.deepEqual(r.chooser, []);
-    r = await render(view, { profile: P.general, db: makeDb({ assignments: { 'u-gen': [{ office_id: null, all_offices: true }] }, inactive: [BARNEGAT] }) });
-    assert.deepEqual(r.chooser.sort(), ['brick', 'eatontown', 'staten_island'], 'all active, known offices; inactive and unknown excluded');
+    // Wildcard (all_offices) rows grant nothing to these roles; only explicit offices count.
+    const noPrimary = { ...P.general, office_id: null };
+    r = await render(view, { profile: noPrimary, db: makeDb({ assignments: { 'u-gen': [{ office_id: null, all_offices: true }] } }) });
+    assert.equal(r.frame, null, 'wildcard alone: no frame'); assert.match(r.denied || '', /assigned office/);
+    assert.ok(!r.calls.some((q) => q.table === 'offices'), 'no office read for a wildcard-only grant');
+    r = await render(view, { profile: noPrimary, db: makeDb({ assignments: { 'u-gen': [{ office_id: null, all_offices: true }, { office_id: BRICK, all_offices: false }] } }) });
+    assert.equal(r.frame.searchParams.get('office'), 'brick', 'wildcard + explicit Brick: Brick only'); assert.deepEqual(r.chooser, []);
+    r = await render(view, { profile: P.general, db: makeDb({ assignments: { 'u-gen': [{ office_id: BARNEGAT, all_offices: true }] }, inactive: [BARNEGAT] }) });
+    assert.equal(r.frame.searchParams.get('office'), 'brick', 'inactive explicit office excluded; wildcard flag adds nothing'); assert.deepEqual(r.chooser, []);
   });
 
   test(`${view}: no assigned office, only inactive/unknown offices, or a failed read - denied with no frame`, async () => {

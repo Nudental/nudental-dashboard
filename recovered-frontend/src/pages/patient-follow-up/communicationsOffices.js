@@ -3,21 +3,21 @@ import { supabase } from '../../lib/supabase';
 import { communicationsOfficeKey } from '../../config/communicationsAccess';
 
 // Offices an 'assigned' communications user may choose from: their own
-// confirmed assignments, read through the existing self-read paths (their
-// profile's office and their own user_office_assignments rows, an all-office
-// assignment meaning every office), limited to active offices the portal knows.
+// explicit assignments, read through the existing self-read paths (their
+// profile's primary office and the office_id of their own
+// user_office_assignments rows), limited to active offices the portal knows.
+// A wildcard (all_offices) row grants nothing here: for these assigned-read
+// roles only explicit offices count. Owner/Ny full scope is separate.
 // Used only by Office Texts / Internal Campaigns; global office navigation is
 // untouched. Any read failure is an error (no frame), never a fallback.
 export async function loadCommunicationsOffices(userId, profileOfficeId) {
   const { data: rows, error } = await supabase
     .from('user_office_assignments').select('office_id, all_offices').eq('user_id', userId);
   if (error || !Array.isArray(rows)) throw new Error('assignments unavailable');
-  const all = rows.some(row => row?.all_offices === true);
   const ids = [...new Set([profileOfficeId, ...rows.map(row => row?.office_id)].filter(id => typeof id === 'string' && id))];
-  if (!all && !ids.length) return [];
-  let query = supabase.from('offices').select('id, name').eq('is_active', true);
-  if (!all) query = query.in('id', ids);
-  const { data: offices, error: officeError } = await query.order('name', { ascending: true });
+  if (!ids.length) return [];
+  const { data: offices, error: officeError } = await supabase
+    .from('offices').select('id, name').eq('is_active', true).in('id', ids).order('name', { ascending: true });
   if (officeError || !Array.isArray(offices)) throw new Error('offices unavailable');
   return offices
     .map(office => ({ id: office.id, name: office.name, key: communicationsOfficeKey(office.id) }))

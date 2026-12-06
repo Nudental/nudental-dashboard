@@ -6,15 +6,17 @@ import { followupDestination } from './destination';
 import { AccessDenied } from '../../hooks/useRbacGuard';
 import { communicationsAccess } from '../../config/communicationsAccess';
 import { useCommunicationsOffices } from './communicationsOffices';
+import { DASHBOARD_PORTAL_ORIGIN } from '../../config/dashboardEnvironment';
 
-const practiceApi = 'https://api.nudashboard.com';
+// Production: the fixed practice portal. QA: only the named synthetic QA service, or none.
+const practiceApi = DASHBOARD_PORTAL_ORIGIN;
 
 export default function PatientFollowup({ officeCalls = false, communications = '' }) {
   const { user, userProfile } = useAuth();
   const location = useLocation();
   const frame = useRef(null);
   const destination = followupDestination(location);
-  const frameUrl = new URL(communications ? '/social-growth/messaging-portal' : '/social-growth/portal', practiceApi);
+  const frameUrl = new URL(communications ? '/social-growth/messaging-portal' : '/social-growth/portal', practiceApi || 'https://portal.invalid');
   const { searchParams, hash } = new URL(destination, window.location.origin);
   // Communications: decided for the signed-in principal only (never a stale profile).
   const principalReady = Boolean(user?.id && userProfile?.id === user.id);
@@ -53,6 +55,10 @@ export default function PatientFollowup({ officeCalls = false, communications = 
       data.subscription.unsubscribe();
     };
   }, [user?.id]);
+
+  if (!practiceApi) {
+    return <div id="portal-unconfigured" className="p-8 text-sm text-muted-foreground" role="status">This page isn't available in this environment.</div>;
+  }
 
   if (communications) {
     const title = communications === 'office-texts' ? 'Office Texts' : 'Internal Campaigns';
