@@ -43,6 +43,7 @@ export const AuthProvider = ({ children }) => {
 
   const principal = useRef({ id: null })
   const renderAccount = principal.current
+  const principalSession = useRef(null)
   const pendingProfile = useRef(null)
   const blockedNotice = useRef(null)
   const otpChallenge = useRef(null)
@@ -57,10 +58,20 @@ export const AuthProvider = ({ children }) => {
   // otpDeliveryHint: masked email from backend (e.g. "a***@nudental.com")
   const [otpDeliveryHint, setOtpDeliveryHint] = useState('')
 
+  // Forced password change confirmation: { account, phase: 'confirmed' | 'completing' }.
+  // Kept here, keyed to the principal, so the confirmation survives page
+  // remounts and is never shown to a different sign-in.
+  const [passwordChange, commitPasswordChange] = useState(null)
+  const passwordChangeRef = useRef(null)
+  const setPasswordChange = useCallback(next => {
+    passwordChangeRef.current = next
+    commitPasswordChange(next)
+  }, [])
+
   // ─── OTP check after profile gate passes ─────────────────────────────────
   // Calls check-trusted-device. Fail-open: if API unreachable/5xx, allow dashboard.
   // Profile gate remains fail-closed — this only affects OTP.
-  const runOtpCheck = useCallback(async (account = principal.current) => {
+  const runOtpCheck = useCallback(async (account = principal.current, onResolved = null) => {
     try {
       const result = await checkTrustedDevice();
       if (principal.current !== account) return;
@@ -71,6 +82,7 @@ export const AuthProvider = ({ children }) => {
           console.warn('[AuthContext] OTP check failed open — allowing dashboard (OTP only, profile gate unaffected)');
         }
         setProfileGateStatus('ok');
+        onResolved?.('ok');
         return;
       }
 
@@ -78,11 +90,13 @@ export const AuthProvider = ({ children }) => {
       setOtpDeliveryHint(result?.delivery_hint || '');
       otpChallenge.current = {account};
       setProfileGateStatus('otp_required');
+      onResolved?.('otp_required');
     } catch (err) {
       if (principal.current !== account) return;
       // Unexpected error — fail-open for OTP only
       console.warn('[AuthContext] OTP check unexpected error — failing open (OTP only)', err?.message);
       setProfileGateStatus('ok');
+      onResolved?.('ok');
     }
   }, []);
 
@@ -176,7 +190,11 @@ export const AuthProvider = ({ children }) => {
       setProfileGateStatus(id ? 'loading' : null)
       setProfileGateMessage('')
       setOtpDeliveryHint('')
+      setPasswordChange(null)
     }
+    // Remember the sign-in session (user + JWT session_id) for this principal.
+    // Password forms bind to it through authBinding below.
+    principalSession.current = sessionBinding(principal.current, session)
     setUser(session?.user ?? null)
     setLoading(false)
 
@@ -323,33 +341,142 @@ export const AuthProvider = ({ children }) => {
     }
   }
 
-  // Called by change-password page after a successful password update
-  // to clear must_change_password and advance the gate to 'ok'
-  const clearMustChangePassword = async () => {
-    const account = renderAccount
-    if (principal.current !== account || account.id !== (user?.id ?? null)) return {error: {message: 'Account changed.'}}
-    if (!user?.id) return { error: { message: 'No user logged in' } }
+  // ─── Session-bound password operations ───────────────────────────────────
+  // The shared client sends auth.updateUser() and table writes with whichever
+  // session it holds when the request leaves, which another tab can replace.
+  // Password forms therefore submit with the authBinding of the render that
+  // created their handler and send each request with that session's own token. A request
+  // leaves only while the client still holds the same sign-in session (same user
+  // and session_id) for the same rendered account; later results are discarded.
+  const sessionBinding = (account, session) => {
+    const accessToken = session?.access_token
+    const userId = session?.user?.id
+    if (!account?.id || typeof accessToken !== 'string' || userId !== account.id) return null
+    let claims = null
     try {
+      const part = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+      claims = JSON.parse(atob(part + '='.repeat((4 - part.length % 4) % 4)))
+    } catch (err) {
+      return null
+    }
+    if (claims?.sub !== userId) return null
+    return Object.freeze({
+      account,
+      userId,
+      sessionId: typeof claims?.session_id === 'string' ? claims.session_id : null,
+      accessToken,
+    })
+  }
+
+  const boundToken = async (binding) => {
+    if (!binding || binding.account !== principal.current || binding.userId !== principal.current.id) return null
+    const { data } = await supabase.auth.getSession()
+    if (binding.account !== principal.current) return null
+    const current = sessionBinding(binding.account, data?.session)
+    if (!current) return null
+    const sameSession = binding.sessionId
+      ? current.sessionId === binding.sessionId
+      : current.accessToken === binding.accessToken
+    return sameSession ? current.accessToken : null
+  }
+
+  const accountChanged = (sent) => ({
+    error: sent
+      ? {code: 'account_changed_after_send', message: 'Your sign-in changed while this was saving. Any change applied only to the account that started it. Please sign in again to continue.'}
+      : {code: 'account_changed', message: 'Your sign-in changed before this was sent. Nothing was changed. Reload the page and try again.'},
+  })
+
+  // Sends PUT /auth/v1/user with the bound session's token instead of the
+  // shared client's current session. Error fields follow auth-js.
+  const updatePasswordBound = async (binding, password, options = {}) => {
+    try {
+      const token = await boundToken(binding)
+      if (!token) return accountChanged(false)
+      const body = {password}
+      if (options?.nonce) body.nonce = options.nonce
+      let response
+      try {
+        response = await fetch(`${supabase.authUrl}/user`, {
+          method: 'PUT',
+          headers: {
+            apikey: supabase.supabaseKey,
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json;charset=UTF-8',
+            'X-Supabase-Api-Version': '2024-01-01',
+          },
+          body: JSON.stringify(body),
+        })
+      } catch (err) {
+        return {error: {code: 'network_error', status: 0, message: 'Network error. Please try again.'}}
+      }
+      let payload = null
+      try {
+        payload = await response.json()
+      } catch (err) {
+        payload = null
+      }
+      if (!response.ok) {
+        return {error: {
+          code: payload?.code || payload?.error_code || null,
+          status: response.status,
+          message: payload?.msg || payload?.message || payload?.error_description || payload?.error || 'Password update failed.',
+        }}
+      }
+      const updated = payload?.user ?? payload
+      if (updated?.id !== binding.userId) return {error: {code: 'account_mismatch', message: 'The password service answered for a different account.'}}
+      if (binding.account !== principal.current) return accountChanged(true)
+      return {data: {user: updated}, error: null}
+    } catch (err) {
+      return {error: {code: 'network_error', status: 0, message: 'Network error. Please try again.'}}
+    }
+  }
+
+  // Called by the change-password page after a successful bound password
+  // update to clear must_change_password, then run the OTP check before 'ok'.
+  const clearMustChangePassword = async (binding) => {
+    const account = renderAccount
+    if (principal.current !== account || !account.id || account.id !== (user?.id ?? null)) return accountChanged(false)
+    if (!binding || binding.account !== account) return accountChanged(false)
+    try {
+      const token = await boundToken(binding)
+      if (!token) return accountChanged(false)
       const { data, error } = await supabase
         ?.from('user_profiles')
         ?.update({ must_change_password: false })
-        ?.eq('id', user?.id)
+        ?.eq('id', binding.userId)
         ?.select(PROFILE_GATE_FIELDS)
+        ?.setHeader('Authorization', `Bearer ${token}`)
         ?.single()
-      if (account !== principal.current) return { error: { message: 'Account changed.' } }
+      if (account !== principal.current) return accountChanged(true)
       if (error) {
         console.error('[AuthContext] clearMustChangePassword error:', error?.message)
         return { error }
       }
       setUserProfile(data)
-      // After clearing must_change_password, run OTP check before advancing to dashboard
-      setProfileGateStatus('loading')
-      await runOtpCheck(account)
-      if (account !== principal.current) return {error: {message: 'Account changed.'}}
+      // The gate stays where it is while the page shows its confirmation;
+      // finishPasswordChange() then runs the OTP check before advancing.
+      setPasswordChange({ account, phase: 'confirmed' })
       return { data }
     } catch (err) {
       return { error: { message: 'Network error. Please try again.' } }
     }
+  }
+
+  // Called by the change-password page when its confirmation ends (countdown or
+  // button). Runs the OTP check for the same account; when the gate opens, the
+  // page is sent to the dashboard in the same update, so it never remounts as a
+  // fresh form. If OTP is required, MainLayout moves to the challenge instead.
+  const finishPasswordChange = (go) => {
+    const account = renderAccount
+    const current = passwordChangeRef.current
+    if (!current || current.account !== account || principal.current !== account || current.phase !== 'confirmed') return false
+    setPasswordChange({ account, phase: 'completing' })
+    runOtpCheck(account, (status) => {
+      if (principal.current !== account || passwordChangeRef.current?.account !== account) return
+      setPasswordChange(null)
+      if (status === 'ok') go('/', { replace: true })
+    })
+    return true
   }
 
   // Called by OTP challenge screen after successful verification (or fail-open)
@@ -363,6 +490,19 @@ export const AuthProvider = ({ children }) => {
     return true
   }, [challenge, setProfileGateStatus])
 
+  // Account and sign-in session this render belongs to. A handler created in
+  // this render keeps it, so a later account or session change is detected at
+  // dispatch.
+  const renderSession = principalSession.current
+  const authBinding = renderSession && renderSession.account === renderAccount && renderAccount.id === (user?.id ?? null)
+    ? renderSession
+    : null
+
+  // [confirmed, setter] for the change-password page. Confirmation is owned by
+  // the provider (set by clearMustChangePassword) and only for this account.
+  const passwordConfirmed = Boolean(passwordChange && passwordChange.account === renderAccount && renderAccount.id === (user?.id ?? null))
+  const passwordChangeState = [passwordConfirmed, () => {}]
+
   const currentProfile = userProfile?.id === user?.id ? userProfile : null
   const registerProfile = useOwnerRegisterProfile(currentProfile,user,loading || profileLoading || profileGateStatus !== "ok");
   const value = {
@@ -374,6 +514,11 @@ export const AuthProvider = ({ children }) => {
     profileGateStatus,
     profileGateMessage,
     clearMustChangePassword,
+    // Session-bound password operations
+    authBinding,
+    updatePasswordBound,
+    passwordChangeState,
+    finishPasswordChange,
     // OTP gate
     otpDeliveryHint,
     advanceOtpGate,

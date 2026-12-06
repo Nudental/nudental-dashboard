@@ -7,7 +7,10 @@ import { useAuth } from '../../contexts/AuthContext';
 
 const ChangePassword = () => {
   const navigate = useNavigate();
-  const { user, profileGateStatus, clearMustChangePassword } = useAuth();
+  const { user, profileGateStatus, clearMustChangePassword, authBinding, updatePasswordBound, passwordChangeState, finishPasswordChange } = useAuth();
+  // Sign-in session this form was opened with. It is never replaced while the
+  // form stays open, so any later account or session change rejects the submit.
+  const [formBinding] = useState(() => authBinding);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [hasSession, setHasSession] = useState(false);
 
@@ -17,7 +20,9 @@ const ChangePassword = () => {
   const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
+  // Confirmation lives in the provider, for this account only, so it survives
+  // gate re-renders and never carries over to another sign-in.
+  const [success, setSuccess] = passwordChangeState;
   const [countdown, setCountdown] = useState(5);
 
   // Verify authenticated session on mount
@@ -35,7 +40,7 @@ const ChangePassword = () => {
   useEffect(() => {
     if (!success) return;
     if (countdown <= 0) {
-      navigate('/');
+      finishPasswordChange(navigate);
       return;
     }
     const timer = setTimeout(() => setCountdown((c) => c - 1), 1000);
@@ -59,7 +64,7 @@ const ChangePassword = () => {
     setLoading(true);
     try {
       // Step 1: Update the Supabase Auth password
-      const { error: updateError } = await supabase?.auth?.updateUser({ password: newPassword });
+      const { error: updateError } = await updatePasswordBound(formBinding, newPassword);
       if (updateError) {
         setError('Unable to update password. Please try again or contact your administrator.');
         setLoading(false);
@@ -68,7 +73,7 @@ const ChangePassword = () => {
 
       // Step 2: Clear must_change_password in user_profiles
       // Only proceed to dashboard if this succeeds
-      const { error: profileError } = await clearMustChangePassword();
+      const { error: profileError } = await clearMustChangePassword(formBinding);
       if (profileError) {
         setError(
           'Password was updated but we could not update your profile. Please contact your administrator.'
@@ -174,7 +179,7 @@ const ChangePassword = () => {
                 </p>
               </div>
               <button
-                onClick={() => navigate('/')}
+                onClick={() => finishPasswordChange(navigate)}
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition-colors"
               >
                 <Icon name="LayoutDashboard" size={15} />
