@@ -4,8 +4,7 @@ import Icon from '../../components/AppIcon';
 import Breadcrumb from '../../components/layout/Breadcrumb';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
-import useRolePermissions from '../../hooks/useRolePermissions';
-import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 
 const ACTION_META = {
   CREATE:        { label: 'Create',        color: 'bg-success/10 text-success' },
@@ -147,15 +146,8 @@ const exportToPDF = async (logs, config, dateLabel) => {
 };
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-const AuditReports = () => {
+const AuditReportsContent = () => {
   const { userProfile } = useAuth();
-  const { hasPermission, loading: permLoading } = useRolePermissions();
-  const isAdmin = ['super_admin', 'admin']?.includes(userProfile?.role);
-
-  // Page-level guard
-  if (!permLoading && userProfile && !isAdmin && !hasPermission('finance.audit_reports.view')) {
-    return <AccessDenied message="Audit Reports is restricted to administrators." />;
-  }
 
   const [savedConfigs, setSavedConfigs] = useState(loadSavedConfigs);
   const [activeTab, setActiveTab] = useState('generate'); // generate | scheduled
@@ -737,5 +729,13 @@ const AuditReports = () => {
     </div>
   );
 };
+
+// Same rule as before: admin/super_admin or finance.audit_reports.view.
+const AuditReports = () => (
+  <PageAccessGate label="Audit Reports" deniedMessage="Audit Reports is restricted to administrators."
+    allow={(profile, hasPermission) => ['super_admin', 'admin'].includes(profile?.role) || hasPermission('finance.audit_reports.view')}>
+    <AuditReportsContent />
+  </PageAccessGate>
+);
 
 export default AuditReports;

@@ -14,6 +14,7 @@ import { OFFICE_MAP, getOfficeNameById } from '../../constants/offices';
 import DataAuditPanel from '../../components/DataAuditPanel';
 import useRolePermissions from '../../hooks/useRolePermissions';
 import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 import { supabase } from '../../lib/supabase';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -155,7 +156,7 @@ function ConfirmDialog({ open, title, message, confirmLabel, confirmClassName, o
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function DataHealthPage() {
+function DataHealthPageContent() {
   const { userProfile } = useAuth();
   const { hasPermission, loading: permLoading } = useRolePermissions();
   const isAdmin = ['super_admin', 'admin']?.includes(userProfile?.role);
@@ -165,10 +166,6 @@ export default function DataHealthPage() {
   const [syncLogs, setSyncLogs] = useState([]);
   const [conflicts, setConflicts] = useState([]);
 
-  // Page-level guard
-  if (!permLoading && userProfile && !isAdmin && !hasPermission('admin.data_health.view')) {
-    return <AccessDenied message="Data Health is restricted to administrators." />;
-  }
 
   // Filters
   const [logStatusFilter, setLogStatusFilter] = useState('all');
@@ -954,5 +951,14 @@ export default function DataHealthPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function DataHealthPage() {
+  return (
+    <PageAccessGate label="Data Health" deniedMessage="Data Health is restricted to administrators."
+      allow={(profile, hasPermission) => ['super_admin', 'admin'].includes(profile?.role) || hasPermission('admin.data_health.view')}>
+      <DataHealthPageContent />
+    </PageAccessGate>
   );
 }

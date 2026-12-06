@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import useRolePermissions from '../../hooks/useRolePermissions';
 import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 import { supabase } from '../../lib/supabase';
 import Icon from '../../components/AppIcon';
 
@@ -306,7 +307,7 @@ const AuditRow = ({ entry }) => {
 
 // ─── Main Import Audit Page ───────────────────────────────────────────────────
 
-const ImportAuditPage = () => {
+const ImportAuditPageContent = () => {
   const { userProfile } = useAuth();
   const { hasPermission, loading: permLoading } = useRolePermissions();
   const isAdmin = ['super_admin', 'admin']?.includes(userProfile?.role);
@@ -327,10 +328,6 @@ const ImportAuditPage = () => {
     onConfirm: null,
   });
 
-  // Page-level guard
-  if (!permLoading && userProfile && !isAdmin && !hasPermission('admin.import_audit.view')) {
-    return <AccessDenied message="Import Audit is restricted to administrators." />;
-  }
 
   // Filters
   const [filterOffice, setFilterOffice] = useState('all');
@@ -898,5 +895,13 @@ const ImportAuditPage = () => {
     </div>
   );
 };
+
+// Same access rule as before, decided before the page body mounts.
+const ImportAuditPage = () => (
+  <PageAccessGate label="Import Audit" deniedMessage="Import Audit is restricted to administrators."
+    allow={(profile, hasPermission) => ['super_admin', 'admin'].includes(profile?.role) || hasPermission('admin.import_audit.view')}>
+    <ImportAuditPageContent />
+  </PageAccessGate>
+);
 
 export default ImportAuditPage;
