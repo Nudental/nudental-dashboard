@@ -300,6 +300,8 @@ import time
 import json
 import logging
 import sqlite3
+from contextlib import contextmanager, closing
+from contextvars import ContextVar
 from datetime import datetime, date
 from collections import defaultdict
 from typing import Optional, Dict, Any, List
@@ -323,7 +325,22 @@ def _cache_key(*args) -> str:
     return "|".join(str(a) for a in args)
 
 
+_verified_read = ContextVar("verified_huddle_read", default=False)
+
+
+@contextmanager
+def verified_huddle_read():
+    """Recompute from readable SQLite sources without sharing partial cached results."""
+    token = _verified_read.set(True)
+    try:
+        yield
+    finally:
+        _verified_read.reset(token)
+
+
 def _cache_get(key: str) -> Optional[Any]:
+    if _verified_read.get():
+        return None
     entry = _cache.get(key)
     if entry and time.time() < entry["expires"]:
         return entry["value"]
@@ -331,6 +348,8 @@ def _cache_get(key: str) -> Optional[Any]:
 
 
 def _cache_set(key: str, value: Any, ttl: int = 300):
+    if _verified_read.get():
+        return
     _cache[key] = {"value": value, "expires": time.time() + ttl}
 
 
@@ -621,11 +640,11 @@ def get_client() -> AscendClient:
 def _db_has_data(table: str) -> bool:
     """Check if a table has any records."""
     try:
-        conn = get_db()
-        row = conn.execute(f"SELECT COUNT(*) as cnt FROM {table}").fetchone()
-        conn.close()
-        return (row["cnt"] if row else 0) > 0
+        with closing(get_db()) as conn:
+            return conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() is not None
     except Exception:
+        if _verified_read.get():
+            raise
         return False
 
 
@@ -637,9 +656,8 @@ def _db_query(sql: str, params: tuple = (), timeout_sec: int = 45) -> List[sqlit
 
     def _run() -> None:
         try:
-            conn = get_db()
-            rows = conn.execute(sql, params).fetchall()
-            conn.close()
+            with closing(get_db()) as conn:
+                rows = conn.execute(sql, params).fetchall()
             result_q.put(("ok", rows))
         except Exception as exc:          # noqa: BLE001
             result_q.put(("err", exc))
@@ -914,7 +932,7 @@ class AscendService:
             "newPatients": new_patients,
             "uniquePatients": unique_patients,
             "activePatients": unique_patients,
-            "source": "sqlite" if _db_has_data("appointments") else "unavailable",
+            "source": "sqlite" if _verified_read.get() or _db_has_data("appointments") else "unavailable",
             "method": "first_appointment_date",
         }
         _cache_set(key, result, ttl=60)
@@ -1273,6 +1291,8 @@ class AscendService:
             rows = _db_query("SELECT id, first_name, last_name FROM providers")
             names = {r["id"]: f"{r['first_name']} {r['last_name']}".strip() for r in rows}
         except Exception:
+            if _verified_read.get():
+                raise
             names = {}
         _cache_set(key, names, ttl=300)
         return names
@@ -1409,6 +1429,8 @@ class AscendService:
                         pid = r["provider_id"]
                         adj_by_provider[pid] = adj_by_provider.get(pid, 0.0) + float(r["credit_total"])
                 except Exception as e:
+                    if _verified_read.get():
+                        raise
                     logger.warning(f"Credit adj distributions join failed (non-fatal): {e}")
 
             # Distinct patients per provider — V353: entry_date to match production
@@ -1496,7 +1518,7 @@ class AscendService:
             "totalProduction": round(sum(p["grossProduction"] for p in providers_list), 2),
             "grossProduction": round(sum(p["grossProduction"] for p in providers_list), 2),
             "netProduction": round(sum(p["netProduction"] for p in providers_list), 2),
-            "source": "sqlite" if _db_has_data("procedures") else "unavailable",
+            "source": "sqlite" if _verified_read.get() or _db_has_data("procedures") else "unavailable",
         }
         _cache_set(key, result, ttl=60)
         return result
@@ -2799,7 +2821,7 @@ class AscendService:
             "insurancePaymentCount": insurance_count,
             "collectionRate": collection_rate,
             "collectionRateWarning": collection_rate_warning,
-            "source": "sqlite" if (has_pp or has_ip) else "unavailable",
+            "source": "sqlite" if _verified_read.get() or (has_pp or has_ip) else "unavailable",
         }
         _cache_set(key, result, ttl=60)
         return result

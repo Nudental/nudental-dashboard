@@ -16,8 +16,8 @@ from fastapi.staticfiles import StaticFiles
 from sse_starlette.sse import EventSourceResponse
 import uvicorn
 
-from ascend_service import get_service, _cache_clear
-from sync import init_db, start_background_sync, get_db_stats
+from ascend_service import get_service, _cache_clear, verified_huddle_read
+from sync import init_db, start_background_sync, get_db_stats, get_huddle_cache_status
 from streaming_consumer import (
     start_consumer_thread, get_stats as consumer_stats,
     get_recent_events, get_latest_event_id,
@@ -14142,6 +14142,93 @@ _BACK_OFFICE_CHECKLIST = [
 ]
 
 
+_HUDDLE_METRIC_SOURCES = {
+    "production_mtd": ("procedures", "adjustments", "providers", "locations"),
+    "collections_mtd": ("patient_payments", "insurance_payments"),
+    "new_patients_mtd": ("appointments",),
+    "new_patients_today": ("appointments",),
+}
+
+
+def _huddle_source_status():
+    try:
+        return get_huddle_cache_status()
+    except Exception:
+        logger.warning("Huddle cache scan metadata unavailable")
+        return {}
+
+
+def _huddle_observed_amount(value, count=False):
+    import math
+    if type(value) not in (float, int) or not math.isfinite(value):
+        return None
+    if count:
+        return int(value) if value >= 0 and value == int(value) else None
+    return round(value, 2)
+
+
+def _huddle_fetch_actuals(start, end, location):
+    # Confirm the same completed local scans bracket each report read. A failed
+    # or changing source can contain a mixture of committed pages and cannot
+    # safely be labeled with the timestamp of an earlier successful scan.
+    before = _huddle_source_status()
+    actuals = dict.fromkeys(_HUDDLE_METRIC_SOURCES)
+    providers = []
+    metrics = {}
+    calls = {
+        "production_mtd": ("get_production_by_provider", start, "netProduction"),
+        "collections_mtd": ("get_collections_summary", start, "totalCollections"),
+        "new_patients_mtd": ("get_patients_summary", start, "newPatients"),
+        "new_patients_today": ("get_patients_summary", end, "newPatients"),
+    }
+    with verified_huddle_read():
+        for key, (method, first, field) in calls.items():
+            dependencies = _HUDDLE_METRIC_SOURCES[key]
+            if not all(before.get(name, {}).get("status") == "complete" and before[name].get("last_completed_at") for name in dependencies):
+                continue
+            try:
+                report = getattr(get_service(), method)(first, end, location)
+                if report.get("source") != "sqlite":
+                    continue
+                actuals[key] = _huddle_observed_amount(report.get(field), count=field == "newPatients")
+                if key == "production_mtd":
+                    providers = report.get("providers") or []
+            except Exception:
+                logger.warning("Huddle metric read failed for %s", key)
+    after = _huddle_source_status()
+    def iso(epoch):
+        return datetime.fromtimestamp(epoch, timezone.utc).isoformat().replace("+00:00", "Z") if epoch is not None else None
+
+    for key, dependencies in _HUDDLE_METRIC_SOURCES.items():
+        if any(before.get(name) != after.get(name) for name in dependencies):
+            actuals[key] = None
+        observed = actuals[key] is not None
+        metrics[key] = {
+            "coverage": "reported" if observed else "unavailable",
+            "last_complete_scan_at": iso(min(after[name]["last_completed_at"] for name in dependencies)) if observed else None,
+        }
+    if actuals["production_mtd"] is None:
+        providers = []
+    source_names = set(name for names in _HUDDLE_METRIC_SOURCES.values() for name in names)
+    sources = {}
+    for name in sorted(source_names):
+        state = after.get(name) or {}
+        sources[name] = {
+            "status": state.get("status", "unknown"),
+            "last_complete_scan_at": iso(state.get("last_completed_at")),
+            "last_page_write_at": iso(state.get("last_page_write_at")),
+        }
+    complete = all(item["coverage"] == "reported" for item in metrics.values())
+    # Compare numeric epochs rather than differently formatted ISO fractions.
+    overall = iso(min(after[name]["last_completed_at"] for name in source_names)) if complete else None
+    return actuals, providers, {
+        "data_as_of": overall,
+        "basis": "oldest_completed_incremental_cache_scan",
+        "sources": sources, "metrics": metrics,
+        "production_date_basis": "entry_date",
+    }
+
+
 @app.get("/v2/huddle/prefill", tags=["Huddle"], dependencies=[Depends(verify_api_key)])
 def huddle_prefill(
     officeId: str = Query(..., description="Supabase office UUID"),
@@ -14270,17 +14357,15 @@ def huddle_prefill(
             best = max(group, key=_score)
             deduped_providers.append(best)
 
-    # ── 7. Production actuals from Dentrix (entry_date basis) ────────────────
-    try:
-        svc = get_service()
-        prod_data = svc.get_production_by_provider(month_start, date_str, location_id)
-        prod_providers = prod_data.get("providers", [])
-        total_net_production = float(prod_data.get("netProduction", 0))
-    except Exception as e:
-        logger.warning(f"Huddle prefill: production fetch failed: {e}")
-        prod_providers = []
-        total_net_production = 0.0
-        warnings.append(f"Production data unavailable: {e}")
+    actuals, prod_providers, sync_info = _huddle_fetch_actuals(month_start, date_str, location_id)
+    total_net_production = actuals["production_mtd"]
+    total_collections = actuals["collections_mtd"]
+    np_mtd_count = actuals["new_patients_mtd"]
+    np_today_count = actuals["new_patients_today"]
+    for metric, label in (("production_mtd", "Production"), ("collections_mtd", "Collections"),
+                          ("new_patients_mtd", "New patients MTD"), ("new_patients_today", "New patients today")):
+        if actuals[metric] is None:
+            warnings.append(f"{label} data unavailable")
 
     # Index production by Dentrix providerId for matching
     prod_by_dentrix_id: dict[str, dict] = {}
@@ -14292,32 +14377,6 @@ def huddle_prefill(
         pname = (pp.get("providerName") or pp.get("name") or "").strip()
         if pname:
             prod_by_name[pname.lower()] = pp
-
-    # ── 8. Collections actuals ───────────────────────────────────────────────
-    try:
-        coll_data = svc.get_collections_summary(month_start, date_str, location_id)
-        total_collections = float(coll_data.get("totalCollections", 0))
-    except Exception as e:
-        logger.warning(f"Huddle prefill: collections fetch failed: {e}")
-        coll_data = {}
-        total_collections = 0.0
-        warnings.append(f"Collections data unavailable: {e}")
-
-    # ── 9. New patients actuals ──────────────────────────────────────────────
-    try:
-        np_mtd = svc.get_patients_summary(month_start, date_str, location_id)
-        np_mtd_count = int(np_mtd.get("newPatients", 0))
-    except Exception as e:
-        logger.warning(f"Huddle prefill: patients MTD fetch failed: {e}")
-        np_mtd_count = 0
-        warnings.append(f"New patients MTD data unavailable: {e}")
-
-    try:
-        np_today = svc.get_patients_summary(date_str, date_str, location_id)
-        np_today_count = int(np_today.get("newPatients", 0))
-    except Exception as e:
-        logger.warning(f"Huddle prefill: patients today fetch failed: {e}")
-        np_today_count = 0
 
     # ── 10. Build provider arrays ────────────────────────────────────────────
     doctors = []
@@ -14369,18 +14428,18 @@ def huddle_prefill(
         name_lower = pname.lower()
         # Try exact match first
         if name_lower in prod_by_name:
-            actual_net = float(prod_by_name[name_lower].get("netProduction", 0))
+            actual_net = _huddle_observed_amount(prod_by_name[name_lower].get("netProduction"))
         else:
             # Try partial: "Dr. Alan Schwartz" matches "Alan Schwartz"
             for pk, pv in prod_by_name.items():
                 if pk in name_lower or name_lower in pk:
-                    actual_net = float(pv.get("netProduction", 0))
+                    actual_net = _huddle_observed_amount(pv.get("netProduction"))
                     break
                 # Strip "Dr. " prefix for matching
                 stripped = name_lower.replace("dr. ", "").strip()
                 pk_stripped = pk.replace("dr. ", "").strip()
                 if stripped and pk_stripped and (stripped in pk_stripped or pk_stripped in stripped):
-                    actual_net = float(pv.get("netProduction", 0))
+                    actual_net = _huddle_observed_amount(pv.get("netProduction"))
                     break
 
         # Plus/minus: only if both actual and expected are known
@@ -14415,7 +14474,7 @@ def huddle_prefill(
     # Production
     if production_goal is not None and wd_total > 0:
         prod_expected = round(production_goal * (wd_elapsed / wd_total), 2)
-        prod_pm = round(total_net_production - prod_expected, 2)
+        prod_pm = round(total_net_production - prod_expected, 2) if total_net_production is not None else None
     else:
         prod_expected = None
         prod_pm = None
@@ -14423,31 +14482,23 @@ def huddle_prefill(
     # Collections
     if collections_goal is not None and wd_total > 0:
         coll_expected = round(collections_goal * (wd_elapsed / wd_total), 2)
-        coll_pm = round(total_collections - coll_expected, 2)
+        coll_pm = round(total_collections - coll_expected, 2) if total_collections is not None else None
     else:
         coll_expected = None
         coll_pm = None
 
     # Collection rate = collections / net production (NEVER gross)
     coll_rate = None
-    if total_net_production > 0 and total_collections > 0:
+    if total_net_production is not None and total_net_production > 0 and total_collections is not None:
         coll_rate = round(total_collections / total_net_production * 100, 2)
 
     # New patients
     if new_patients_goal is not None and wd_total > 0:
         np_expected = round(new_patients_goal * (wd_elapsed / wd_total))
-        np_pm = np_mtd_count - np_expected
+        np_pm = np_mtd_count - np_expected if np_mtd_count is not None else None
     else:
         np_expected = None
         np_pm = None
-
-    # ── 12. Sync metadata ────────────────────────────────────────────────────
-    # Try to get last sync timestamp from db stats
-    try:
-        db_stats = get_db_stats()
-        last_sync = db_stats.get("last_sync") or db_stats.get("last_updated")
-    except Exception:
-        last_sync = None
 
     # ── 13. Assemble response ────────────────────────────────────────────────
     return {
@@ -14478,13 +14529,13 @@ def huddle_prefill(
             "production": {
                 "goal_monthly": production_goal,
                 "expected_mtd": prod_expected,
-                "actual_mtd": round(total_net_production, 2),
+                "actual_mtd": total_net_production,
                 "plus_minus": prod_pm,
             },
             "collections": {
                 "goal_monthly": collections_goal,
                 "expected_mtd": coll_expected,
-                "actual_mtd": round(total_collections, 2),
+                "actual_mtd": total_collections,
                 "plus_minus": coll_pm,
                 "collection_rate_pct": coll_rate,
             },
@@ -14500,11 +14551,7 @@ def huddle_prefill(
             "front_desk": _FRONT_DESK_CHECKLIST,
             "back_office": _BACK_OFFICE_CHECKLIST,
         },
-        "sync": {
-            "data_as_of": last_sync,
-            "note": "Production and collection data reflects Dentrix sync at 3:00 AM ET. Today's new patients may lag until next sync.",
-            "production_date_basis": "entry_date",
-        },
+        "sync": sync_info,
         "warnings": warnings if warnings else None,
     }
 

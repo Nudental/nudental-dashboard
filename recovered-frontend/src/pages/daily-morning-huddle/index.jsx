@@ -536,6 +536,7 @@ const DailyMorningHuddle = () => {
   const productionFailed = hasWarning('Production data unavailable');
   const collectionFailed = hasWarning('Collections data unavailable');
   const patientsFailed = hasWarning('New patients MTD data unavailable');
+  const todayCoverage = prefill?.sync?.metrics?.new_patients_today?.coverage;
   const totals = prefill?.office_totals;
   const prod = productionFailed ? {...totals?.production, actual_mtd:null, plus_minus:null} : totals?.production;
   const coll = collectionFailed || productionFailed ? {...totals?.collections, collection_rate_pct:null,
@@ -645,7 +646,7 @@ const DailyMorningHuddle = () => {
                 </p>
                 {prefill && !prefillLoading && (
                   <p className="text-[11px] text-blue-600 dark:text-blue-400">
-                    Prefill source sync: {prefillSync || 'Unavailable'}.
+                    {prefill?.sync?.basis === 'oldest_completed_incremental_cache_scan' ? 'Oldest completed report source scan' : 'Prefill source sync'}: {prefillSync || 'Unavailable'}.
                   </p>
                 )}
                 {prefillLoading && (
@@ -875,7 +876,7 @@ const DailyMorningHuddle = () => {
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
                       <PrefillField label="Monthly New Patient Goal" value={fmtNumber(newPt?.goal_monthly)} helper={undefined} colorClass={undefined} />
                       <PrefillField label="MTD Actual New Patients" value={fmtNumber(newPt?.actual_mtd)} helper={undefined} colorClass={undefined} />
-                      <PrefillField label="Today's New Patients" value={fmtNumber(newPt?.actual_today)} helper={newPt?.actual_today === 0 ? "The source can return zero after a failed read. Today’s count is unverified." : "May lag until next Dentrix sync."} colorClass={undefined} />
+                      <PrefillField label="Today's New Patients" value={fmtNumber(newPt?.actual_today)} helper={todayCoverage === "unavailable" ? "Today’s count is unavailable." : todayCoverage === "reported" ? "Count from the completed appointment source scan." : newPt?.actual_today === 0 ? "The source can return zero after a failed read. Today’s count is unverified." : "May lag until next Dentrix sync."} colorClass={undefined} />
                       <PrefillField label="Expected MTD New Patients" value={fmtNumber(newPt?.expected_mtd)} helper={undefined} colorClass={undefined} />
                       <PrefillField
                         label="New Patients Plus/Minus"

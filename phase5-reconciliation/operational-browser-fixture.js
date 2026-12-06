@@ -35,8 +35,8 @@ const asc = new Proxy({}, {get(_, method) {
     qa.calls.push({method,args});
     if (method === 'getHuddlePrefill') {
       return {office:{id:qa.prefillWrongOffice ? 'wrong' : args[0].officeId},date:args[0].date,
-        sync:{data_as_of:qa.stamp ?? null}, warnings:qa.prefillWarnings || [],
-        office_totals:{production:{actual_mtd:0,goal_monthly:95},collections:{actual_mtd:0},new_patients:{actual_today:0}}};
+        sync:{data_as_of:qa.stamp ?? null, ...qa.prefillCoverage}, warnings:qa.prefillWarnings || [],
+        office_totals:{production:{actual_mtd:0,goal_monthly:95},collections:{actual_mtd:0},new_patients:{actual_today:qa.prefillCoverage?.metrics?.new_patients_today?.coverage === 'unavailable' ? null : 0}}};
     }
     if (method === 'getCollections') {
       if (qa.collectionsFail) throw new Error('Synthetic 503');

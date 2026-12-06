@@ -56,3 +56,5 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 - 2026-12-05 | Codex | codex/release-5685575a | Reconstructed the source and offline build/test handoff for Claude. The hosted QA route gates have their own branch. Production is on hold.
 
 - 2026-12-06T01:56Z | Codex | codex/qa-operational-dates-and-data | Prepared the Eastern EOD/Huddle dates, scoped workflow counts, source timestamps, local notification deduplication and collections status candidate. Verification and outstanding hosted QA checks are recorded in [Operational dashboard QA](../phase5-reconciliation/OPERATIONAL-DASHBOARD-QA.md).
+
+- 2026-12-06T02:31Z | Codex | codex/qa-huddle-source-coverage | Prepared the read-only Morning Huddle source-coverage candidate and synthetic scan tests. See [Morning Huddle source coverage](../phase5-reconciliation/HUDDLE-PREFILL-COVERAGE.md).
