@@ -14,6 +14,8 @@ export const useNavigate = () => () => {};
 export const useRealtimeSubscription = () => ({ isPulsing: false, isConnected: false });
 export const AccessDenied = ({ message }) => React.createElement('div', { id: 'denied' }, message);
 export const format = (d) => d.toISOString().slice(0, 10);
+export const getDaysInMonth = () => 30;
+export const subMonths = (d) => d;
 export const monthLabel = (y, m) => `${y}-${m}`;
 const Box = (name) => (props) => React.createElement('div', { 'data-stub': name }, props?.children);
 export default Box('component');

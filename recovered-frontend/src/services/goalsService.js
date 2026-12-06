@@ -354,8 +354,11 @@ export const getFinancialGoalContext = async (accessibleOffices, selectedIds, mo
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthYear || '')) throw new Error('Select a valid goal month.');
   const offices = new Map((accessibleOffices || []).filter(o => o?.id).map(o => [o.id, o]));
   const selection = [...new Set(selectedIds || [])];
-  const ids = !selection.length || selection.includes('all') ? [...offices.keys()] : selection;
-  if (!ids.length || ids.some(id => !offices.has(id))) throw new Error('Goals are unavailable for the selected offices.');
+  // Only the explicit ['all'] selection means every accessible office; an
+  // empty or mixed selection is not a scope.
+  const all = selection.length === 1 && selection[0] === 'all';
+  const ids = all ? [...offices.keys()] : selection;
+  if (!ids.length || ids.some(id => id === 'all' || !offices.has(id))) throw new Error('Goals are unavailable for the selected offices.');
   let target = 0;
   for (let offset = 0; offset < ids.length; offset += 4) {
     const batch = ids.slice(offset, offset + 4);
@@ -378,6 +381,6 @@ export const getFinancialGoalContext = async (accessibleOffices, selectedIds, mo
     dailyTarget: target / daysInMonth,
     monthYear,
     monthLabel: new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-    scopeLabel: selection.length && !selection.includes('all') ? ids.map(id => offices.get(id).name || 'Selected office').join(', ') : `All Offices (${ids.length})`,
+    scopeLabel: !all ? ids.map(id => offices.get(id).name || 'Selected office').join(', ') : `All Offices (${ids.length})`,
   };
 };

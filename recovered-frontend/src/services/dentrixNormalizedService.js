@@ -66,7 +66,47 @@ export const safeDivide = (n, d) => {
  */
 export const resolveLocationId = (officeIds = []) => {
   if (!Array.isArray(officeIds) || officeIds?.length !== 1) return null;
-  return LOCATION_ID_MAP?.[officeIds?.[0]] || null;
+  if (officeIds[0] === 'all') return null;
+  // A single selected office that has no location mapping must never fall
+  // back to an unscoped (all-office) request.
+  if (!Object.hasOwn(LOCATION_ID_MAP, officeIds[0])) throw new OfficeScopeError();
+  return LOCATION_ID_MAP[officeIds[0]];
+};
+
+export class OfficeScopeError extends Error {
+  constructor(message = 'The selected office is not matched to its practice-management location, so its financial data is withheld.') {
+    super(message);
+    this.name = 'OfficeScopeError';
+  }
+}
+
+/**
+ * Resolves a Financial office selection. Only the explicit ['all'] selection
+ * means all offices. An empty, missing, mixed or unmapped selection is not a
+ * scope: it throws, so nothing is requested instead of an unscoped request.
+ */
+export const resolveFinancialOfficeScope = (officeIds) => {
+  const ids = Array.isArray(officeIds) ? [...new Set(officeIds)] : [];
+  if (ids.length === 1 && ids[0] === 'all') return { all: true, officeIds: [], locationIds: [] };
+  if (!ids.length || ids.some(id => typeof id !== 'string' || id === 'all' || !Object.hasOwn(LOCATION_ID_MAP, id))) {
+    throw new OfficeScopeError();
+  }
+  return { all: false, officeIds: ids, locationIds: ids.map(id => LOCATION_ID_MAP[id]) };
+};
+
+// Endpoints that take one locationId: null only for explicit all offices.
+export const singleLocationParam = (officeIds) => {
+  const scope = resolveFinancialOfficeScope(officeIds);
+  if (scope.all) return null;
+  if (scope.locationIds.length !== 1) throw new OfficeScopeError('This view is available for one office or all offices.');
+  return scope.locationIds[0];
+};
+
+// Filter-option lists: the comma-separated location list already used by the
+// drill-down filter; null only for explicit all offices.
+export const locationListParam = (officeIds) => {
+  const scope = resolveFinancialOfficeScope(officeIds);
+  return scope.all ? null : scope.locationIds.join(',');
 };
 
 /**
@@ -89,11 +129,11 @@ export const ALL_DENTRIX_OFFICES = [
 ];
 
 export const fetchFinancialScatterPoints = async (trendData, officeIds = [], isCurrent = () => true) => {
-  const ids = [...new Set(officeIds)];
-  const scopes = !ids.length || ids.includes('all') ? [null] : ids;
-  if (scopes.some(id => id !== null && !Object.hasOwn(LOCATION_ID_MAP, id))) {
+  let scope;
+  try { scope = resolveFinancialOfficeScope(officeIds); } catch {
     throw new Error('Select valid offices to load the marketing comparison.');
   }
+  const scopes = scope.all ? [null] : scope.officeIds;
   if (trendData.some(point => !point.startDate || !point.endDate || !point.productionAvailable || !Number.isFinite(point.revenue))) {
     throw new Error('Verified production data is unavailable for this comparison.');
   }
@@ -125,12 +165,11 @@ export const fetchFinancialScatterPoints = async (trendData, officeIds = [], isC
 
 export const fetchFinancialReportForOffices = async (method, startDate, endDate, officeIds = []) => {
   if (!['getProduction', 'getCollections'].includes(method)) throw new Error('Unsupported financial report.');
-  const ids = [...new Set(officeIds)];
-  if (ids.length <= 1 || ids.includes('all')) {
-    return ascendApi[method](startDate, endDate, ids.includes('all') ? null : resolveLocationId(ids));
+  const scope = resolveFinancialOfficeScope(officeIds);
+  if (scope.all || scope.locationIds.length === 1) {
+    return ascendApi[method](startDate, endDate, scope.all ? null : scope.locationIds[0]);
   }
-  if (ids.some(id => !LOCATION_ID_MAP[id])) throw new Error('Financial report unavailable: invalid office selection.');
-  const rows = await Promise.all(ids.map(id => ascendApi[method](startDate, endDate, LOCATION_ID_MAP[id])));
+  const rows = await Promise.all(scope.locationIds.map(locationId => ascendApi[method](startDate, endDate, locationId)));
   const sum = (keys, fallback) => rows.reduce((total, row) => {
     const value = keys.map(key => row?.[key]).find(value => value != null) ?? fallback;
     if (value == null || value === '' || !Number.isFinite(Number(value))) {

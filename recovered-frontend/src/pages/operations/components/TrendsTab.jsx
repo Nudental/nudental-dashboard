@@ -99,8 +99,8 @@ const TrendsTab = ({ dateRange, officeIds, offices }) => {
           const lastDay = new Date(year, month, 0)?.getDate();
           const endDate = `${year}-${String(month)?.padStart(2, '0')}-${String(lastDay)?.padStart(2, '0')}`;
           return Promise.all([
-            fetchFinancialReportForOffices('getProduction', startDate, endDate, selectedOfficeIds)?.catch(() => null),
-            fetchFinancialReportForOffices('getCollections', startDate, endDate, selectedOfficeIds)?.catch(() => null),
+            fetchFinancialReportForOffices('getProduction', startDate, endDate, selectedOfficeIds.length ? selectedOfficeIds : ['all'])?.catch(() => null),
+            fetchFinancialReportForOffices('getCollections', startDate, endDate, selectedOfficeIds.length ? selectedOfficeIds : ['all'])?.catch(() => null),
             ascendApi?.getPatients(startDate, endDate, locationId)?.catch(() => null),
             ascendApi?.getAppointmentsSummary(startDate, endDate, locationId)?.catch(() => null),
           ])?.then(([prod, coll, patients, appts]) => {

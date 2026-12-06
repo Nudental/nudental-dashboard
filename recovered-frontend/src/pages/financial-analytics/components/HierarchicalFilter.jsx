@@ -3,7 +3,7 @@ import Icon from '../../../components/AppIcon';
 import { Checkbox } from '../../../components/ui/Checkbox';
 import { ascendApi } from '../../../services/ascendApi';
 import { OFFICE_LIST } from '../../../constants/offices';
-import { getLocationIdByOfficeId } from '../../../constants/offices';
+import { locationListParam } from '../../../services/dentrixNormalizedService';
 import { format } from 'date-fns';
 
 /**
@@ -39,14 +39,18 @@ const HierarchicalFilter = ({ onFilterChange, appliedOffices, appliedDateRange, 
   const endDate = appliedDateRange?.end || format(new Date(new Date().getFullYear(), 11, 31), 'yyyy-MM-dd');
 
   // Preserve the complete selected office scope for the existing options API.
+  // undefined: not verified offices or the explicit all-office state (withheld).
   const locationId = useMemo(() => {
-    if (!appliedOffices?.length || appliedOffices.includes('all')) return null;
-    const ids = [...new Set(appliedOffices)];
-    return ids.map(id => getLocationIdByOfficeId(id) || id).join(',');
+    try { return locationListParam(appliedOffices); } catch { return undefined; }
   }, [appliedOffices?.join(',')]);
 
   // Fetch filter options from the verified FastAPI endpoint
   const fetchFilterOptions = useCallback(async () => {
+    if (locationId === undefined) {
+      setFilterOptions(null);
+      setOptionsError('Filter options are withheld because the selected office could not be verified.');
+      return;
+    }
     setLoadingOptions(true);
     setOptionsError(null);
     try {
