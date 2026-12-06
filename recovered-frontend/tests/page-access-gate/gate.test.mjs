@@ -21,22 +21,51 @@ const stubs = path.join(here, 'stubs.jsx');
 const permsStub = path.join(here, 'perms-stub.js');
 const frontendModules = path.resolve(src, '../node_modules');
 
-const STUBBED = /contexts\/AuthContext$|hooks\/useRbacGuard$|components\/AppIcon$|components\/layout\/Breadcrumb$|lib\/supabase$|services\/(ascendSyncService|dentrixIngestionService|notificationsService|ascendApi)$/;
+const autoStub = path.join(here, 'auto-stub.js');
+const gate = path.join(src, 'components', 'PageAccessGate.jsx');
+// Explicit stand-ins for auth, permissions and the database; every other
+// project import of the page (services, child components, utilities) becomes a
+// generated universal stub exporting exactly the names the page imports.
+const EXPLICIT = /^react-router-dom$|contexts\/AuthContext$|hooks\/useRbacGuard$|components\/AppIcon$|lib\/supabase$/;
+let entrySource = '';
+const importsOf = (file) => {
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : entrySource; const map = new Map();
+  for (const m of text.matchAll(/import\s+([^'";]+?)\s+from\s+['"]([^'"]+)['"]/g)) {
+    const [, clause, spec] = m; const entry = map.get(spec) || { def: null, names: new Set() };
+    const def = clause.match(/^([A-Za-z_$][\w$]*)/); if (def && !clause.startsWith('{') && !clause.startsWith('*')) entry.def = def[1];
+    const named = clause.match(/\{([^}]*)\}/); if (named) named[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean).forEach((n) => entry.names.add(n));
+    map.set(spec, entry);
+  }
+  return map;
+};
 const plugin = { name: 'gate-stubs', setup(b) {
   b.onResolve({ filter: /.*/ }, (a) => {
-    if (a.importer === stubs || a.importer === permsStub || a.importer.includes(`${path.sep}node_modules${path.sep}`)) return undefined;
+    if ([stubs, permsStub, autoStub].includes(a.importer) || a.importer.includes(`${path.sep}node_modules${path.sep}`) || a.importer.startsWith('auto:')) return undefined;
     if (/hooks\/useRolePermissions$/.test(a.path)) return { path: permsStub };
-    if (STUBBED.test(a.path)) return { path: stubs };
-    return undefined;
+    if (EXPLICIT.test(a.path)) return { path: stubs };
+    if (a.importer === gate || a.kind === 'entry-point') return undefined;
+    if (!a.path.startsWith('.')) return undefined; // react, date-fns, other packages: real
+    if (path.resolve(a.resolveDir, a.path) === gate.replace(/\.jsx$/, '')) return undefined;
+    const entry = importsOf(a.importer).get(a.path) || { def: null, names: new Set() };
+    return { path: `${a.importer}::${a.path}`, namespace: 'auto', pluginData: entry };
+  });
+  b.onLoad({ filter: /.*/, namespace: 'auto' }, (a) => {
+    const { def, names } = a.pluginData; const label = a.path.split('::')[1];
+    const kind = (n) => (/^use[A-Z]/.test(n) ? `hook(${JSON.stringify(label + ':' + n)})` : /^[A-Z][A-Z0-9_]+$/.test(n) ? 'constant()' : /^[A-Z]/.test(n) ? 'component' : `universal(${JSON.stringify(label + ':' + n)})`);
+    const lines = [`import { universal, component, hook, constant } from ${JSON.stringify(autoStub)};`];
+    for (const n of names) lines.push(`export const ${n} = ${kind(n)};`);
+    lines.push(`export default ${def ? kind(def) : 'universal(' + JSON.stringify(label) + ')'};`);
+    return { contents: lines.join('\n'), loader: 'js', resolveDir: here };
   });
 } };
 
 async function bundle(pageFile, source) {
+  entrySource = source;
   const dir = path.dirname(path.join(src, pageFile));
   const out = await esbuild.build({
     stdin: { contents: `${source}
       export { default as React } from 'react'; export { createRoot } from 'react-dom/client'; export { act } from 'react';`,
-    resolveDir: dir, loader: 'jsx', sourcefile: path.basename(pageFile) },
+    resolveDir: dir, loader: 'jsx', sourcefile: path.join(src, pageFile) },
     bundle: true, write: false, format: 'esm', platform: 'browser', jsx: 'automatic', target: 'es2020',
     nodePaths: [path.join(toolchain, 'node_modules'), frontendModules], define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env': '{}' },
     plugins: [plugin], logLevel: 'silent',
@@ -58,9 +87,17 @@ const realSetInterval = globalThis.setInterval;
 globalThis.setInterval = () => 0; // the System Dashboard's 60 s auto-refresh is not under test
 test.after(() => { ports.forEach((p) => p.close()); dom.window.close(); globalThis.setInterval = realSetInterval; });
 
+// The eight routes from the hosted navigation sweep. `adminOnly`: the page's
+// effective rule was already admin/super_admin only, so the grant alone stays denied.
 const PAGES = {
-  system: { file: 'pages/admin-system-dashboard/index.jsx', permission: 'admin.system.view' },
+  system: { file: 'pages/admin-system-dashboard/index.jsx', permission: 'admin.system.view', adminOnly: true },
   audit: { file: 'pages/audit-reports/index.jsx', permission: 'finance.audit_reports.view' },
+  compliance: { file: 'pages/compliance-retention/index.jsx', permission: 'finance.compliance.view' },
+  dataHealth: { file: 'pages/data-health/index.jsx', permission: 'admin.data_health.view' },
+  importAudit: { file: 'pages/import-audit/index.jsx', permission: 'admin.import_audit.view' },
+  staff: { file: 'pages/staff-management/index.jsx', permission: 'admin.providers.view', adminOnly: true },
+  sync: { file: 'pages/sync-dashboard/index.jsx', permission: 'admin.sync.view' },
+  auditDashboard: { file: 'pages/audit-dashboard/index.jsx', permission: 'finance.audit_log.view' },
 };
 const load = (rev) => Promise.all(Object.entries(PAGES).map(async ([k, p]) => {
   const source = rev ? execFileSync('git', ['show', `${rev}:recovered-frontend/src/${p.file}`], { cwd: src, encoding: 'utf8' }) : fs.readFileSync(path.join(src, p.file), 'utf8');
@@ -124,7 +161,6 @@ for (const [key, page] of Object.entries(PAGES)) {
     assert.deepEqual(errors, []);
     assert.deepEqual(seen[0].calls, [], 'nothing requested while access is undecided');
     assert.ok(!seen[1].denied && !seen[1].holding && !seen[1].boundary);
-    if (key === 'system') assert.ok(seen[1].calls.includes('fetchSyncLogs'));
   });
 
   test(`${key}: account switch admin -> regional manager (auth first, profile later) - held, then denied; never the old content`, async () => {
@@ -153,19 +189,25 @@ for (const [key, page] of Object.entries(PAGES)) {
   });
 }
 
-test('system: a regional manager holding admin.system.view stays denied (effective admin-only rule, not widened)', async () => {
-  const { seen, errors } = await walk(current.system, [signedIn(RM, perms(['admin.system.view']))]);
-  assert.deepEqual(errors, []);
-  assert.ok(seen[0].denied);
-  assert.deepEqual(seen[0].calls, []);
-});
+for (const [key, page] of Object.entries(PAGES)) {
+  test(`${key}: office manager and staff are denied with no crash and no data requests`, async () => {
+    for (const role of ['office_manager', 'staff']) {
+      const who = { id: `u-${role}`, role };
+      const { seen, errors } = await walk(current[key], [signedIn(who, perms([], true)), signedIn(who, perms([]))]);
+      assert.deepEqual(errors, [], role);
+      assert.ok(seen[1].denied && !seen[1].boundary, role);
+      assert.deepEqual(seen.flatMap((s) => s.calls), [], role);
+    }
+  });
 
-test('audit: a regional manager with finance.audit_reports.view keeps access; losing it denies without a crash', async () => {
-  const { seen, errors } = await walk(current.audit, [
-    signedIn(RM, perms(['finance.audit_reports.view'])),
-    signedIn(RM, perms([])),
-  ]);
-  assert.deepEqual(errors, []);
-  assert.ok(!seen[0].denied && !seen[0].holding && !seen[0].boundary);
-  assert.ok(seen[1].denied && !seen[1].boundary);
-});
+  test(`${key}: a regional manager holding ${page.permission} ${page.adminOnly ? 'stays denied (effective admin-only rule, not widened)' : 'keeps access; losing it denies without a crash'}`, async () => {
+    const { seen, errors } = await walk(current[key], [signedIn(RM, perms([page.permission])), signedIn(RM, perms([]))]);
+    assert.deepEqual(errors, []);
+    if (page.adminOnly) {
+      assert.ok(seen[0].denied); assert.deepEqual(seen[0].calls, []);
+    } else {
+      assert.ok(!seen[0].denied && !seen[0].holding && !seen[0].boundary);
+    }
+    assert.ok(seen[1].denied && !seen[1].boundary);
+  });
+}

@@ -17,3 +17,9 @@ export const notificationsService = { getNotifications: count('getNotifications'
 export const ascendApi = { health: count('ascendApi.health', { ok: true }) };
 const chain = (table) => { const c = new Proxy(() => {}, { get: (_, k) => (k === 'then' ? (res) => { g().calls.push('supabase.' + table); return Promise.resolve({ data: [], error: null }).then(res); } : () => c) }); return c; };
 export const supabase = { from: (t) => chain(t) };
+// react-router-dom stand-ins (the pages navigate only on user action).
+export const useNavigate = () => () => {};
+export const useLocation = () => ({ pathname: '/', search: '', hash: '' });
+export const useSearchParams = () => [new URLSearchParams(), () => {}];
+export const Link = ({ children }) => React.createElement('a', null, children);
+export const NavLink = Link;
