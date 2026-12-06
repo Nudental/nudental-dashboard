@@ -176,7 +176,7 @@ test('trend: 12 consecutive monthly observations of production and collections',
     const [y0, m0] = starts[i - 1].split('-').map(Number); const [y1, m1] = starts[i].split('-').map(Number);
     assert.equal((y1 * 12 + m1) - (y0 * 12 + m0), 1, 'consecutive months');
   }
-  assert.ok(rows.every((x) => x.revenue === 9 && x.collections === 8 && x.ucrProduction === 10 && x.adjustments === 1));
+  assert.ok(rows.every((x) => x.revenue === 9 && x.collections === 8 && x.ucrProduction === 10 && x.adjustments === -1), 'adjustments stay signed');
 });
 
 test('trend: an actual zero month stays zero and is not treated as missing', async () => {
@@ -348,7 +348,7 @@ test('two-office trend: every request is scoped, and complete data sums both off
   assert.equal(rows.length, 12);
   const trendCalls = r.calls.filter(([n]) => n === 'ascendApi.getProduction' || n === 'ascendApi.getCollections');
   assert.ok(trendCalls.length >= 48 && trendCalls.every((c) => c[c.length - 1] !== 'null'), 'never an unscoped call');
-  assert.ok(rows.every((x) => x.revenue === 18 && x.collections === 16 && x.ucrProduction === 20 && x.adjustments === 2));
+  assert.ok(rows.every((x) => x.revenue === 18 && x.collections === 16 && x.ucrProduction === 20 && x.adjustments === -2), 'adjustments stay signed');
 });
 
 test('two-office trend: missing gross production keeps net production (gross unavailable, not zero)', async () => {
@@ -356,7 +356,7 @@ test('two-office trend: missing gross production keeps net production (gross una
   const { rows, error } = trendOf(await twoOfficeTrend(twoOffice(noGross, FULL_COLL)));
   assert.equal(error, null);
   assert.equal(rows.length, 12);
-  assert.ok(rows.every((x) => x.revenue === 18 && x.ucrProduction === null && x.adjustments === 2 && x.collections === 16));
+  assert.ok(rows.every((x) => x.revenue === 18 && x.ucrProduction === null && x.adjustments === -2 && x.collections === 16));
 });
 
 test('two-office trend: a missing collection component keeps the valid total', async () => {
@@ -437,4 +437,42 @@ test('trend: whitespace, arrays or booleans in a required field withhold the tre
     assert.equal(optional.error, null);
     assert.ok(optional.rows.every((x) => x.ucrProduction === null && x.adjustments === null && x.revenue === 9), JSON.stringify(bad));
   }
+});
+
+// Write-offs are a separate measure: they never stand in for missing adjustments,
+// and a valid adjustment keeps its own sign. Synthetic amounts only.
+const ADJ_CASES = [
+  ['missing adjustments, write-offs present', { grossProduction: 120, netProduction: 100, writeOffs: -20, source: 'sqlite' }, null],
+  ['real zero adjustments, write-offs present', { grossProduction: 120, netProduction: 120, adjustments: 0, writeOffs: -20, source: 'sqlite' }, 0],
+  ['negative adjustments', { grossProduction: 120, netProduction: 100, adjustments: -20, writeOffs: -7, source: 'sqlite' }, -20],
+  ['positive adjustments', { grossProduction: 100, netProduction: 105, adjustments: 5, writeOffs: -7, source: 'sqlite' }, 5],
+];
+
+test('trend, all offices and one office: write-offs never become adjustments; zero and signed values kept', async () => {
+  for (const scope of [{}, { applyOffices: [BRICK_ID] }]) {
+    for (const [label, prod, expected] of ADJ_CASES) {
+      const { rows, error } = trendOf(await render(current, { profile: OWNER, permissions: perms([]), ...scope, override: (name) => (
+        name === 'ascendApi.getProduction' ? prod : name === 'ascendApi.getCollections' ? FULL_COLL : undefined) }));
+      assert.equal(error, null, label);
+      assert.equal(rows.length, 12, label);
+      assert.ok(rows.every((x) => Object.is(x.adjustments, expected) && x.revenue === prod.netProduction), `${JSON.stringify(scope)} ${label}: ${rows[0]?.adjustments}`);
+    }
+  }
+});
+
+test('trend, two offices: write-offs never become adjustments; zero and signed values sum signed', async () => {
+  for (const [label, prod, expected] of ADJ_CASES) {
+    const { rows, error } = trendOf(await twoOfficeTrend(twoOffice(prod, FULL_COLL)));
+    assert.equal(error, null, label);
+    assert.equal(rows.length, 12, label);
+    // Brick answers FULL_PROD (adjustments -1); a missing Barnegat value makes the sum unavailable.
+    const sum = expected === null ? null : expected - 1;
+    assert.ok(rows.every((x) => Object.is(x.adjustments, sum)), `${label}: ${rows[0]?.adjustments}`);
+  }
+});
+
+test('trend control: the unpatched page shows write-offs in place of missing adjustments', { skip: !base && 'set FIN_BASE_REV to run' }, async () => {
+  const { rows } = trendOf(await render(base, { profile: OWNER, permissions: perms([]), override: (name) => (
+    name === 'ascendApi.getProduction' ? ADJ_CASES[0][1] : name === 'ascendApi.getCollections' ? FULL_COLL : undefined) }));
+  assert.ok(rows.length === 12 && rows.every((x) => x.adjustments === 20), 'the defect: write-offs displayed as the adjustment');
 });

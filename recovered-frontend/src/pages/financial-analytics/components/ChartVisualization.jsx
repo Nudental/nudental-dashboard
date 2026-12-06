@@ -79,7 +79,7 @@ const requireFinancialReports = (production, collections, detailed = false) => {
   const values = [production?.netProduction, total];
   if (detailed) values.push(
     production?.grossProduction,
-    production?.adjustments ?? production?.writeOffs,
+    production?.adjustments, // signed adjustments only; write-offs are not a substitute
     collections?.patientCollections ?? collections?.patient_collections,
     collections?.insuranceCollections ?? collections?.insurance_collections,
   );
@@ -132,7 +132,7 @@ const ComparativePanel = ({ appliedDateRange, appliedOffices }) => {
 
         const buildRow = (prod, coll) => {
           const grossProduction = prod?.grossProduction ?? 0;
-          const adjustments = prod?.adjustments ?? prod?.writeOffs ?? 0;
+          const adjustments = prod?.adjustments; // required above; signed
           const netProduction = prod?.netProduction ?? 0;
           const patientCollections = coll?.patientCollections ?? coll?.patient_collections ?? 0;
           const insuranceCollections = coll?.insuranceCollections ?? coll?.insurance_collections ?? 0;
@@ -156,7 +156,8 @@ const ComparativePanel = ({ appliedDateRange, appliedOffices }) => {
 
   const metrics = [
     { key: 'grossProduction', label: 'Gross Production', format: fmt$ },
-    { key: 'adjustments', label: 'Production Adjustments', format: (v) => `(${fmt$(Math.abs(v))})` },
+    // Signed: a reduction shows in parentheses, an increase as a positive amount.
+    { key: 'adjustments', label: 'Production Adjustments', format: (v) => (typeof v === 'number' && v < 0 ? `(${fmt$(Math.abs(v))})` : fmt$(v)) },
     { key: 'netProduction', label: 'Net Production', format: fmt$ },
     { key: 'patientCollections', label: 'Patient Collections', format: fmt$ },
     { key: 'insuranceCollections', label: 'Insurance Collections', format: fmt$ },
