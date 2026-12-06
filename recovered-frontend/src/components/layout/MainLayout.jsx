@@ -1,7 +1,11 @@
+import OfficeMonthlyReport from '../OfficeMonthlyReport';
+import { managerReportRoute } from '../../config/managerReportRoute';
 import React, { useState, useEffect } from 'react';
-import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { followupAfterSignIn } from '../../pages/patient-follow-up/destination';
 import Header from './Header';
+import { clinicalRoute } from '../../config/clinicalAccess';
+import { communicationsAccess } from '../../config/communicationsAccess';
 import Sidebar from './Sidebar';
 import OfflineBanner from '../ui/OfflineBanner';
 import MobileQuickActionMenu from '../ui/MobileQuickActionMenu';
@@ -64,7 +68,7 @@ const GateBlockedScreen = ({ message, onSignOut }) => (
 );
 
 const MainLayout = () => {
-  const { userProfile, user, loading, profileLoading, profileGateStatus, profileGateMessage, signOut } = useAuth();
+  const { userProfile, user, loading, profileLoading, profileGateStatus, profileGateMessage, signOut, retryDeviceCheck } = useAuth();
   const { offices } = useOffice();
   const { info } = useToast();
   const navigate = useNavigate();
@@ -203,10 +207,28 @@ const MainLayout = () => {
       <GateBlockedScreen
         message={profileGateMessage}
         onSignOut={async () => {
-          await signOut();
-          navigate('/login', { replace: true });
+          const result = await signOut();
+          if (!result?.superseded && !result?.error) navigate('/login', { replace: true });
         }}
       />
+    );
+  }
+
+  if (profileGateStatus === 'otp_unavailable') {
+    return (
+      <main className="min-h-screen flex items-center justify-center px-4">
+        <section role="alert" className="max-w-md space-y-4">
+          <h1 className="text-xl font-semibold">Verification unavailable</h1>
+          <p>We could not verify this browser. Retry to continue.</p>
+          <button type="button" onClick={async () => {
+            const status = await retryDeviceCheck();
+            if (status === 'ok' && ['/change-password','/otp-challenge'].includes(location.pathname)) {
+              navigate('/', { replace: true });
+            }
+          }}>Retry verification</button>
+          <button type="button" onClick={signOut} className="ml-4">Sign out</button>
+        </section>
+      </main>
     );
   }
 
@@ -240,6 +262,21 @@ const MainLayout = () => {
     );
   }
 
+  if (!user || profileGateStatus !== 'ok') return <GateLoadingScreen />;
+
+  // Route decisions below follow the signed-in account only: hold while the
+  // loaded profile belongs to a different account (mid account switch).
+  if (userProfile && user && userProfile.id !== user.id) return <GateLoadingScreen />;
+  const clinicalShell = userProfile?.role === 'regional_clinical_manager'
+    ? clinicalRoute(location.pathname) : 'open';
+  // A clinical route allowance never grants messaging: communications paths
+  // follow the communications entitlement only.
+  const clinicalPage = clinicalShell === 'communications'
+    ? (communicationsAccess(userProfile) !== null ? 'open' : 'restricted')
+    : clinicalShell;
+  if (clinicalPage === 'scorecard') return <Navigate replace to="/my-office-scorecard" />;
+  const financialRoute = managerReportRoute(userProfile?.role, location.pathname);
+  if (financialRoute === 'scorecard') return <Navigate replace to="/my-office-scorecard" />;
   // ─── Gate: ok — normal layout ───────────────────────────────────────────
   return (
     <div className="min-h-screen bg-background">
@@ -274,7 +311,11 @@ const MainLayout = () => {
           className="lg:ml-[var(--dashboard-sidebar-width)]"
           style={{ '--dashboard-sidebar-width': `${sidebarWidth}px` }}
         >
-          <Outlet />
+          {financialRoute?.title ? (
+            <OfficeMonthlyReport key={userProfile.id + '/' + financialRoute.title} profile={userProfile} title={financialRoute.title} />
+          ) : clinicalPage === 'restricted' || financialRoute === 'restricted' ? (
+            <section className="p-6"><h1>Access denied</h1><p>This page requires a different reporting permission.</p></section>
+          ) : <Outlet />}
         </div>
       </main>
 

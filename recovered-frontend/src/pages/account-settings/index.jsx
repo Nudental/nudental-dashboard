@@ -13,7 +13,10 @@ import useHomeNavigation from '../../hooks/useHomeNavigation';
 const NOTIF_STORAGE_KEY = 'nu_dental_notif_prefs';
 
 const AccountSettings = () => {
-  const { user, userProfile, updateProfile, signOut, loading } = useAuth();
+  const { user, userProfile, updateProfile, signOut, loading, authBinding, updatePasswordBound } = useAuth();
+  // Sign-in session this form was opened with. It is never replaced while the
+  // form stays open, so any later account or session change rejects the submit.
+  const [formBinding] = useState(() => authBinding);
   const navigate = useNavigate();
   const goHome = useHomeNavigation();
 
@@ -122,7 +125,7 @@ const AccountSettings = () => {
     setPasswordError('');
     setPasswordSuccess(false);
     try {
-      const { error } = await supabase?.auth?.updateUser({ password: newPassword });
+      const { error } = await updatePasswordBound(formBinding, newPassword);
       if (error) {
         setPasswordError(error?.message || 'Failed to update password');
       } else {
@@ -157,8 +160,8 @@ const AccountSettings = () => {
   const handleDeactivate = async () => {
     try {
       await updateProfile({ is_active: false, status: 'Inactive' });
-      await signOut();
-      navigate('/login');
+      const result = await signOut();
+      if (!result?.superseded && !result?.error) navigate('/login');
     } catch (err) {
       console.error('Deactivation error:', err);
     }

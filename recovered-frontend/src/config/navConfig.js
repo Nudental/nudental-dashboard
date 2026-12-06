@@ -1,3 +1,6 @@
+import {canReadRawRegisters} from './ownerRegister';
+import { communicationsNavVisible } from './communicationsAccess';
+import { clinicalRoute } from './clinicalAccess';
 /**
  * NuDashboard Navigation Configuration
  * Data-driven grouped nav structure for the left sidebar.
@@ -259,7 +262,16 @@ export const NAV_GROUPS = [
         icon: 'PhoneCall',
         route: '/office-calls',
         roles: ['super_admin'],
+        permissionAny: ['workflow.office_calls.view'],
         description: 'Review incoming and outgoing phone activity and missed-call callbacks by office',
+      },
+      {
+        id: 'office-texts', label: 'Office Texts', icon: 'MessageSquare', route: '/office-texts', roles: ['super_admin'],
+        description: 'Staff outreach, automated messages and patient replies by office',
+      },
+      {
+        id: 'internal-campaigns', label: 'Internal Campaigns', icon: 'Megaphone', route: '/internal-campaigns', roles: ['super_admin'],
+        description: 'Prepare office email and text campaigns for existing patients',
       },
       {
         id: 'request-supplies',
@@ -525,11 +537,39 @@ export const ROUTE_TO_NAV = NAV_GROUPS?.reduce((acc, group) => {
 }, {});
 
 /**
+ * Office Performance for general staff: active, approved staff reach their
+ * assigned-office operational Performance view (/office-performance ->
+ * StaffOfficeScorecard) independent of the broad Office Performance grant;
+ * inactive or unapproved staff are hidden even with a historical broad flag.
+ * null: not this rule (other roles and items keep their existing rules).
+ * Shared by the sidebar and the search menu so both decide the same way.
+ */
+export function staffOfficePerformanceNavVisible(item, userProfile) {
+  if (item?.id !== 'office-performance' || userProfile?.role !== 'staff') return null;
+  return userProfile?.is_active === true && userProfile?.is_approved === true;
+}
+
+/**
  * Check if a nav item is visible for a given user profile + permissions
  */
 export function isNavItemVisible(item, userProfile, hasPermission) {
+  if (item?.id === "transaction-audit") return canReadRawRegisters(userProfile);
+  // Active, approved general staff can reach their assigned-office operational
+  // Performance view (/office-performance -> StaffOfficeScorecard) even when
+  // QA's broad Office Performance grant is disabled; inactive/unapproved staff
+  // are hidden even with a historical broad flag.
+  const staffOfficePerformance = staffOfficePerformanceNavVisible(item, userProfile);
+  if (staffOfficePerformance !== null) return staffOfficePerformance;
+  // Super Admin and Ny keep full access; active, approved staff and office
+  // managers get read-only views of their assigned office (communicationsAccess).
+  const communications = communicationsNavVisible(item, userProfile);
+  if (communications !== null) return communications;
+  // Approved QA staff decisions: a named regional finance viewer sees Financial
+  // Analytics; the regional clinical manager sees only clinical routes.
+  if (item?.id === 'financial-analytics' && userProfile?.role === 'regional_manager' && hasPermission('finance.regional_reports.view') === true) return true;
+  if (userProfile?.role === 'regional_clinical_manager' && clinicalRoute(item?.route) !== 'open') return false;
   if (item?.id === 'patient-follow-up') {
-    return ['super_admin', 'office_manager'].includes(userProfile?.role) ||
+    return hasPermission('workflow.patient_followup.view') || ['super_admin', 'office_manager'].includes(userProfile?.role) ||
       ['Front Desk', 'Office Manager', 'Patient Care Coordinator', 'Patient Care Coordinator (Front Desk)'].includes(userProfile?.job_title);
   }
   if (item?.assistantScans) return hasPermission('resources.inventory.assigned_scans') || /\b(rda|da|dental assist(?:ant)?|dental asst)\b/i.test(userProfile?.job_title || '');

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../../../lib/supabase';
+import { dashboardEnvironment } from '../../../config/dashboardEnvironment';
 import Icon from '../../../components/AppIcon';
 
 const ForgotPasswordForm = ({ onSuccess }) => {
@@ -25,7 +26,9 @@ const ForgotPasswordForm = ({ onSuccess }) => {
     setLoading(true);
     try {
       const { error: resetError } = await supabase?.auth?.resetPasswordForEmail(email, {
-        redirectTo: 'https://nudashboard.com/reset-password',
+        redirectTo: dashboardEnvironment.isQa
+          ? new URL('/reset-password', window.location.origin).href
+          : 'https://nudashboard.com/reset-password',
       });
       if (resetError) {
         if (resetError?.message?.toLowerCase()?.includes('rate limit') || resetError?.status === 429) {

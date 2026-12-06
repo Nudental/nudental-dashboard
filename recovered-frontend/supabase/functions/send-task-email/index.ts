@@ -96,7 +96,7 @@ serve(async (req) => {
       dueDate: dueDateFormatted,
       priority: priority || 'medium',
       officeName: office_name || 'NU Dental',
-      appUrl: app_url || 'https://nudentalr1699.builtwithrocket.new',
+      appUrl: app_url || 'https://nudashboard.com',
     });
 
     const resendResponse = await fetch("https://api.resend.com/emails", {

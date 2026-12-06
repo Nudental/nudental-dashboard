@@ -5,3 +5,4 @@ export const dashboardEnvironment = resolveDashboardEnvironment(
   typeof window === 'undefined' ? '' : window.location.hostname,
 );
 export const DASHBOARD_API_ORIGIN = dashboardEnvironment.apiOrigin;
+export const DASHBOARD_PORTAL_ORIGIN = dashboardEnvironment.portalOrigin;

@@ -1,3 +1,4 @@
+import { financialAmount } from './dentrixNormalizedService';
 import { dashboardFetch as fetch } from '../lib/dashboardFetch';
 import { DASHBOARD_API_ORIGIN } from '../config/dashboardEnvironment';
 /**
@@ -2053,11 +2054,6 @@ export const fetchCollectionRefunds = async ({
     const envelope = await ascendApi?.getCollectionRefunds(params);
 
     // V468 AUDIT: Log raw response shape
-    console.info('[V468 AUDIT] /v2/rcm/collection-refunds raw top-level keys:', envelope ? Object.keys(envelope) : 'null/undefined');
-    if (envelope?.summary) console.info('[V468 AUDIT] collection-refunds raw.summary keys:', Object.keys(envelope?.summary), 'values:', JSON.stringify(envelope?.summary));
-    if (envelope?.metadata) console.info('[V468 AUDIT] collection-refunds raw.metadata keys:', Object.keys(envelope?.metadata));
-    if (Array.isArray(envelope?.data) && envelope?.data?.length > 0) console.info('[V468 AUDIT] collection-refunds raw.data[0] keys:', Object.keys(envelope?.data?.[0]));
-    console.info('[V468 AUDIT] collection-refunds full raw (truncated):', JSON.stringify(envelope)?.slice(0, 3000));
 
     // Normalize data rows
     const rawData = Array.isArray(envelope?.data) ? envelope?.data : [];
@@ -2362,7 +2358,7 @@ const resolveAgingDate = (raw) => {
  * Normalize a raw Dentrix AR aging record into the stable dashboard schema.
  *
  * Balance logic:
- *   Net outstanding = charges - payments - credits - refunds - applicable adjustments
+ *   Use the source-reported outstanding balance. Reject an incomplete batch.
  *
  * Exclusions (applied here):
  *   - fully paid items (balance <= 0)
@@ -2378,25 +2374,18 @@ const resolveAgingDate = (raw) => {
  * @param {string} officeId - Supabase office UUID
  * @returns {object} normalized AR aging record
  */
+class IncompleteAgingBalance extends Error {}
+
 const normalizeArAgingRecord = (raw, officeName, officeId) => {
   const id = raw?.arId || raw?.ar_id || raw?.patientId || raw?.patient_id || raw?.id || crypto.randomUUID();
 
-  // Compute net balance
-  const charges    = parseFloat(raw?.charges    || raw?.totalCharges    || raw?.amountBilled    || 0) || 0;
-  const payments   = parseFloat(raw?.payments   || raw?.totalPayments   || raw?.amountPaid      || 0) || 0;
-  const credits    = parseFloat(raw?.credits    || raw?.totalCredits    || 0) || 0;
-  const refunds    = parseFloat(raw?.refunds    || raw?.totalRefunds    || 0) || 0;
-  const adjustments = parseFloat(raw?.adjustments || raw?.totalAdjustments || raw?.writeOffs || 0) || 0;
-
-  // Use explicit balance if provided, otherwise compute
-  const balance = parseFloat(
-    raw?.patientBalance ??
-    raw?.patient_balance ??
-    raw?.outstandingBalance ??
-    raw?.outstanding_balance ??
-    raw?.balance ??
-    (charges - payments - credits - refunds - adjustments)
-  ) || 0;
+  // The dedicated source already nets patient and insurance payments and adjustments.
+  // Statement transactions and claim billed amounts alone do not prove an outstanding balance.
+  const balance = financialAmount(raw?.patientBalance ?? raw?.patient_balance
+    ?? raw?.outstandingBalance ?? raw?.outstanding_balance ?? raw?.balance);
+  if (balance === null) {
+    throw new IncompleteAgingBalance('Claim-derived aging is unavailable because a source balance is missing or invalid.');
+  }
 
   // Skip fully paid / zero balance records
   if (balance <= 0) return null;
@@ -2513,6 +2502,7 @@ export const fetchArAging = async ({ start, end, officeId }) => {
           ?.filter(Boolean);
       }
     } catch (primaryErr) {
+      if (primaryErr instanceof IncompleteAgingBalance) throw primaryErr;
       // ── Attempt 2: patient statements fallback ────────────────────────────
       console.warn('[AR Aging] Primary endpoint unavailable, falling back to patient-statements:', primaryErr?.message);
       sourceUsed = 'Dentrix Ascend /v2/rcm/patient-statements (fallback — ar-aging endpoint unavailable)';
@@ -2532,6 +2522,7 @@ export const fetchArAging = async ({ start, end, officeId }) => {
             ?.filter(Boolean);
         }
       } catch (fallback1Err) {
+        if (fallback1Err instanceof IncompleteAgingBalance) throw fallback1Err;
         // ── Attempt 3: claims fallback ──────────────────────────────────────
         console.warn('[AR Aging] Patient-statements fallback failed, falling back to claims:', fallback1Err?.message);
         sourceUsed = 'Dentrix Ascend /v2/rcm/claims (fallback — ar-aging and patient-statements unavailable)';
@@ -2965,3 +2956,15 @@ export const fetchDashboardDentrixDailySummary = async (officeId = null) => {
     throw err;
   }
 };
+
+export async function fetchRcmRefundTotals({start,end,officeId}) {
+  const query = new URLSearchParams({startDate:start, endDate:end});
+  if (officeId) query.set('officeId',officeId);
+  const result = await ascendApi.getRefundTotals(query);
+  const values = result?.summary;
+  if (Object.keys(result || {}).length !== 1 || !values || Object.keys(values).length !== 2 ||
+      !Number.isFinite(values.total_refund_amount) || !Number.isFinite(values.patient_refund_amount)) {
+    throw new Error('Refund totals unavailable');
+  }
+  return {summary:{total_refund_amount:values.total_refund_amount, patient_refund_amount:values.patient_refund_amount}};
+}

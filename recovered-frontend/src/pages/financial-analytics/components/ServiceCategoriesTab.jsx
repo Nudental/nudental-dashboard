@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Icon from '../../../components/AppIcon';
 import { ascendApi } from '../../../services/ascendApi';
-import { getLocationIdByOfficeId } from '../../../constants/offices';
+import { singleLocationParam } from '../../../services/dentrixNormalizedService';
 
 const fmt = (val, fallback = 'N/A') => {
   if (val === null || val === undefined || val === '') return fallback;
@@ -47,9 +47,11 @@ const ServiceCategoriesTab = ({
   const [error, setError] = useState(null);
 
   const locationId =
-    appliedOffices?.length === 1 && appliedOffices?.[0] !== 'all'
-      ? getLocationIdByOfficeId(appliedOffices?.[0])
-      : null;
+    (() => { try { return singleLocationParam(appliedOffices); } catch { return undefined; } })();
+  // undefined: the selection is not one verified office or the explicit all-office state.
+  const scopeError = locationId === undefined
+    ? 'Service categories are available for one verified office or all offices. Data for this selection is withheld.'
+    : null;
 
   const providerId =
     selectedProviders?.length === 1 && selectedProviders?.[0] !== 'all'
@@ -59,6 +61,12 @@ const ServiceCategoriesTab = ({
   // ── Fetch filter options (serviceCategories + serviceCategoryMapping) ──
   const fetchFilterOptions = useCallback(async () => {
     if (!startDate || !endDate) return;
+    if (scopeError) {
+      setFilterOptions(null);
+      setFilterOptionsError(scopeError);
+      setFilterOptionsLoading(false);
+      return;
+    }
     setFilterOptionsLoading(true);
     setFilterOptionsError(null);
     try {
@@ -70,7 +78,7 @@ const ServiceCategoriesTab = ({
     } finally {
       setFilterOptionsLoading(false);
     }
-  }, [startDate, endDate, locationId]);
+  }, [startDate, endDate, locationId, scopeError]);
 
   useEffect(() => {
     fetchFilterOptions();
@@ -78,7 +86,7 @@ const ServiceCategoriesTab = ({
 
   // ── Fetch production by CDT category ────────────────────────────────────
   const fetchData = useCallback(async () => {
-    if (!startDate || !endDate) return;
+    if (!startDate || !endDate || scopeError) return;
     // Only fetch if mapping is enabled
     if (filterOptions && filterOptions?.serviceCategoryMapping?.enabled === false) return;
     setLoading(true);
@@ -100,7 +108,7 @@ const ServiceCategoriesTab = ({
     } finally {
       setLoading(false);
     }
-  }, [startDate, endDate, locationId, providerId, selectedCategory, filterOptions]);
+  }, [startDate, endDate, locationId, scopeError, providerId, selectedCategory, filterOptions]);
 
   useEffect(() => {
     // Wait until filter options have been fetched before fetching data

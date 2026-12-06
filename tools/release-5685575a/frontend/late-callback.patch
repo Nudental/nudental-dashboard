@@ -1,0 +1,78 @@
+--- a/src/contexts/AuthContext.jsx
++++ b/src/contexts/AuthContext.jsx
+@@ -42,6 +42,7 @@
+   const [profileGateMessage, setProfileGateMessage] = useState('')
+ 
+   const principal = useRef({ id: null })
++  const renderAccount = principal.current
+   const pendingProfile = useRef(null)
+   const blockedNotice = useRef(null)
+   const otpChallenge = useRef(null)
+@@ -168,7 +169,7 @@
+     const id = session?.user?.id ?? null
+     if (principal.current.id !== id) {
+       if (id) blockedNotice.current = null
+-      principal.current = { id }
++      principal.current = id ? { id } : { id, signedOutFrom: principal.current }
+       pendingProfile.current = null
+       setUserProfile(null)
+       setProfileLoading(Boolean(id))
+@@ -277,8 +278,8 @@
+   }
+ 
+   const signOut = async () => {
+-    const account = principal.current
+-    if (account.id !== (user?.id ?? null)) return {superseded: true}
++    const account = renderAccount
++    if (account !== principal.current || account.id !== (user?.id ?? null)) return {superseded: true}
+     blockedNotice.current = null
+     try {
+       // scope:'local' clears only the local Supabase session (localStorage tokens).
+@@ -287,7 +288,8 @@
+       // so the trusted-browser OTP check works correctly on re-login.
+       // No document.cookie manipulation. No broad cookie clearing.
+       const { error } = await supabase?.auth?.signOut({ scope: 'local' })
+-      if (principal.current.id && principal.current !== account) return {superseded: true, error}
++      const latest = principal.current
++      if (latest !== account && (latest.id || latest.signedOutFrom !== account)) return {superseded: true, error}
+       if (!error) {
+         setUser(null)
+         setUserProfile(null)
+@@ -303,7 +305,8 @@
+   }
+ 
+   const updateProfile = async (updates) => {
+-    const account = principal.current
++    const account = renderAccount
++    if (principal.current !== account || account.id !== (user?.id ?? null)) return {error: {message: 'Account changed.'}}
+     if (!user) return { error: { message: 'No user logged in' } }
+     try {
+       const { data, error } = await supabase
+@@ -312,7 +315,8 @@
+         ?.eq('id', user?.id)
+         ?.select()
+         ?.single()
+-      if (!error && account === principal.current) setUserProfile(data)
++      if (account !== principal.current) return {error: {message: 'Account changed.'}}
++      if (!error) setUserProfile(data)
+       return { data, error }
+     } catch (error) {
+       return { error: { message: 'Network error. Please try again.' } }
+@@ -322,7 +326,8 @@
+   // Called by change-password page after a successful password update
+   // to clear must_change_password and advance the gate to 'ok'
+   const clearMustChangePassword = async () => {
+-    const account = principal.current
++    const account = renderAccount
++    if (principal.current !== account || account.id !== (user?.id ?? null)) return {error: {message: 'Account changed.'}}
+     if (!user?.id) return { error: { message: 'No user logged in' } }
+     try {
+       const { data, error } = await supabase
+@@ -340,6 +345,7 @@
+       // After clearing must_change_password, run OTP check before advancing to dashboard
+       setProfileGateStatus('loading')
+       await runOtpCheck(account)
++      if (account !== principal.current) return {error: {message: 'Account changed.'}}
+       return { data }
+     } catch (err) {
+       return { error: { message: 'Network error. Please try again.' } }

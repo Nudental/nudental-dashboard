@@ -1,0 +1,159 @@
+--- a/repair/refunds-ar/install/gateway-finance/qa_regional_finance.py
++++ b/repair/refunds-ar/install/gateway-finance/qa_regional_finance.py
+@@ -13,7 +13,7 @@
+ from urllib.parse import parse_qsl
+ 
+ from qa_access import ApiAccess, OFFICE_LOCATIONS
+-from rcm_review import Refusal, ReviewApp, ReviewSource, decimal_number, iso, unsupported
++from rcm_review import QA_NAMES, Refusal, ReviewApp, ReviewSource, decimal_number, iso, unsupported
+ 
+ PATH = "/v2/financial/regional-report"
+ DAILY_SOURCE = "dentrix_transactions_live"
+@@ -355,7 +355,10 @@
+ 
+ def reconciliation(source, token, office, start, end, daily):
+     label = "dentrix_vs_eassist_email"
+-    if OFFICE_LOCATIONS[office] == "qa-location-d":
++    practice = QA_NAMES.get(OFFICE_LOCATIONS.get(office))
++    if practice not in ("Barnegat", "Brick", "Eatontown"):
++        if practice != "Staten Island":
++            return missing("unknown_office_reference_mapping", label)
+         return {
+             "coverage": "not_applicable",
+             "reason": "no_eassist_service_for_office",
+@@ -368,8 +371,10 @@
+         raise unsupported("ambiguous_reference")
+     seen = set()
+     compared = []
+-    observations = []
++    unconfirmed_metric = False
+     for ref in refs:
++        if not isinstance(ref, dict):
++            raise unsupported("invalid_reference_scope")
+         stamp = ref.get("activity_date")
+         if (
+             not isinstance(stamp, str)
+@@ -413,11 +418,11 @@
+                         }
+                     )
+                 else:
+-                    observations.append({**observation, "basis_confirmed": False})
++                    unconfirmed_metric = True
+     if not compared:
+         result = missing(
+             "calendar_basis_not_verified"
+-            if observations
++            if unconfirmed_metric
+             else "no_matching_independent_financial_reference",
+             label,
+         )
+@@ -428,11 +433,18 @@
+             "basis": "same_office_activity_date",
+             "rows": sorted(compared, key=lambda r: (r["activity_date"], r["metric"])),
+         }
+-    if observations:
+-        result["reference_observations"] = sorted(
+-            observations, key=lambda r: (r["activity_date"], r["metric"])
+-        )
++    result["latest_verified_reference_day_in_period"] = max(seen, default=None)
++    result["requested_through"] = end.isoformat()
+     return result
++
++
++def safe_reconciliation(source, token, office, start, end, daily):
++    try:
++        return reconciliation(source, token, office, start, end, daily)
++    except Refusal as error:
++        if error.status != 503:
++            raise
++        return missing(error.reason, "dentrix_vs_eassist_email")
+ 
+ 
+ def report(source, actor, token, scope):
+@@ -471,7 +483,7 @@
+         "payer_breakdown": class_breakdown(daily),
+         "service_categories": source.categories(office, start, end),
+         "adjustment_breakdown": missing("raw_adjustment_report_restricted", "financial_register"),
+-        "reconciliation": reconciliation(source, token, office, start, end, daily),
++        "reconciliation": safe_reconciliation(source, token, office, start, end, daily),
+     }
+ 
+ 
+--- a/production-switch-rebuild/qa-performance/corrected/source/recovered-frontend/src/pages/financial-analytics/RegionalFinancialAnalytics.jsx
++++ b/production-switch-rebuild/qa-performance/corrected/source/recovered-frontend/src/pages/financial-analytics/RegionalFinancialAnalytics.jsx
+@@ -4,7 +4,7 @@
+ import {getReviewScope} from '../../services/rcmReview';
+ import {dashboardFetch} from '../../lib/dashboardFetch';
+ import {DASHBOARD_API_ORIGIN, dashboardEnvironment} from '../../config/dashboardEnvironment';
+-import {eassistPractice} from '../../config/eassistReference';
++import {eassistPractice, hasEassistReference} from '../../config/eassistReference';
+ 
+ const sections = {analytics:'Analytics',production:'Production & Adjustments',collections:'Collections',service_categories:'Service Categories',reconciliation:'Dentrix Reconciliation'};
+ const views = {charts:'Analytics Charts',revenue_breakdown:'Revenue Breakdown'};
+@@ -54,27 +54,32 @@
+     ? classes.rows.map(r=>({label:r.payment_class,value:r.collections_total})): [];
+   if(paymentClasses.some(r=>!['insurance','patient'].includes(r.label)||!Number.isFinite(r.value)))throw Error('Payment classes could not be verified.');
+   const reference = body.reconciliation;
+-  const matched = eassistPractice(office.id) !== 'Staten Island'
++  let matched = hasEassistReference(office.id)
+     && reference?.coverage === 'reported'
+     && reference.source === 'dentrix_vs_eassist_email' && reference.basis === 'same_office_activity_date'
+     && Array.isArray(reference.rows) ? reference.rows : [];
+-  if (matched.some(row => !datePattern.test(row.activity_date) || row.activity_date < start || row.activity_date > end
+-    || !['collections_total','gross_production'].includes(row.metric)
+-    || ![row.dentrix_amount,row.email_amount,row.difference].every(Number.isFinite))) {
+-    throw Error('The financial comparison could not be verified.');
+-  }
+-  const unconfirmed = eassistPractice(office.id) !== 'Staten Island' && reference?.source === 'dentrix_vs_eassist_email'
+-    && Array.isArray(reference.reference_observations) ? reference.reference_observations : [];
+-  if (unconfirmed.some(row=>row.basis_confirmed !== false || !datePattern.test(row.activity_date) || row.activity_date<start || row.activity_date>end
+-    || !['collections_total','gross_production'].includes(row.metric) || ![row.dentrix_amount,row.email_amount].every(Number.isFinite))) {
+-    throw Error('The reference source could not be verified.');
+-  }
++  const matchedKeys = new Set();
++  const invalidReference = matched.some(row => {
++    if (!row || !datePattern.test(row.activity_date) || row.activity_date < start || row.activity_date > end
++      || !['collections_total','gross_production'].includes(row.metric)
++      || ![row.dentrix_amount,row.email_amount,row.difference].every(Number.isFinite)) return true;
++    const key = row.activity_date+'|'+row.metric;
++    const repeated = matchedKeys.has(key);
++    matchedKeys.add(key);
++    const direct = daily.find(day => day.activity_date === row.activity_date)?.[row.metric];
++    return repeated || direct !== row.dentrix_amount || Math.abs(row.dentrix_amount-row.email_amount-row.difference) > 0.000001;
++  });
++  if (invalidReference) matched = [];
++  const referenceDay = !invalidReference && hasEassistReference(office.id) && reference?.source === 'dentrix_vs_eassist_email'
++    && reference.requested_through === end && datePattern.test(reference.latest_verified_reference_day_in_period)
++    && reference.latest_verified_reference_day_in_period >= start && reference.latest_verified_reference_day_in_period <= end
++    ? reference.latest_verified_reference_day_in_period : null;
+   const history=body.daily_window;
+   const cutoff=history?.relative_to==='database_current_date' && history.lookback_days===120
+     && ['database','database_http_response_utc','qa_broker_http_utc_estimate'].includes(history.cutoff_basis) && datePattern.test(history.observed_cutoff)
+     ? history.observed_cutoff : null;
+   const sync=typeof body.latest_source_sync==='string' && Number.isFinite(Date.parse(body.latest_source_sync)) ? new Date(body.latest_source_sync).toISOString() : null;
+-  return {daily,monthly,categories,paymentClasses,matched,unconfirmed,cutoff,cutoffEstimated:history?.cutoff_basis!=='database',sync,asOf:body.as_of_date};
++  return {daily,monthly,categories,paymentClasses,matched,referenceDay,cutoff,cutoffEstimated:history?.cutoff_basis!=='database',sync,asOf:body.as_of_date};
+ }
+ 
+ function Report({office,start,end,tab,view}) {
+@@ -109,15 +114,14 @@
+     <AmountTable title="Payment transactions" columns={['Activity date','Recorded payments']} rows={daily.map(r=>[r.activity_date,r.payment_transactions??'—'])} empty="No verified payment count for the period."/>{paymentClasses}</>;
+   else if(tab==='service_categories')content=<><p>Service categories use the Dentrix procedure entry date and verified CDT mapping. The category source has no verified refresh timestamp.</p><AmountTable title="Production by service category" columns={['Service category','Completed procedures','Gross production']}
+     rows={data.categories.map(r=>[r.label,r.procedures??'—',money(r.gross)])} empty={selectionText('service_categories')}/><AmountTable title="Office procedure activity" columns={['Activity date','Completed procedures, all categories']} rows={daily.map(r=>[r.activity_date,r.completed_procedures??'—'])} empty="No verified procedure count for the period."/></>;
+-  else content=<>{months}{eassistPractice(office.id)==='Staten Island'
+-    ? <p>Not applicable. Staten Island has no eAssist service.</p>
++  else content=<>{months}{!hasEassistReference(office.id)
++    ? <p>{eassistPractice(office.id)==='Staten Island' ? 'Not applicable. Staten Island has no eAssist service.' : 'The eAssist office mapping is unverified.'}</p>
+     : <><p>Dentrix Ascend is the primary source. The third-party eAssist morning email provides an independent reference where the office, activity date and financial measure match.</p>
+       <AmountTable title="Matched financial measures" columns={['Activity date','Measure','Dentrix Ascend','eAssist email reference','Difference (Dentrix minus email)']}
+         rows={data.matched.map(row=>[row.activity_date,row.metric==='collections_total'?'Collections':'Gross production',money(row.dentrix_amount),money(row.email_amount),money(row.difference)])}
+-        empty={data.unconfirmed.length?'No matched measure has a verified calendar basis.':selectionText('reconciliation')}/>
+-      {data.unconfirmed.length>0 && <AmountTable title="Independent observations with unconfirmed calendar basis"
+-        columns={['Activity date','Measure','Dentrix Ascend','eAssist email reference']}
+-        rows={data.unconfirmed.map(row=>[row.activity_date,row.metric==='collections_total'?'Collections':'Gross production',money(row.dentrix_amount),money(row.email_amount)])}/>}
++        empty="No verified same-office, same-date financial comparison is available for this period."/>
++      <p>{data.referenceDay ? 'Latest validated eAssist report date in the selected period: '+data.referenceDay+'.'
++        : 'No validated eAssist report date is available for this period.'} The selected period ends {end}.</p>
+     </>}</>;
+   return <section className="space-y-4" aria-label="Selected report"><h2 className="font-semibold">{tab==='analytics'?views[view]:sections[tab]} · {office.name}</h2>
+     <p>{dashboardEnvironment.isQa?'QA reporting. ':''}Dentrix Ascend is the authoritative daily source. {data.asOf?'Latest returned activity date '+data.asOf+'.':'No daily source date is available.'}</p>

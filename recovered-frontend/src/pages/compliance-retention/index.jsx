@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import useRolePermissions from '../../hooks/useRolePermissions';
 import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -112,15 +113,11 @@ const ComplianceBadge = ({ status }) => {
 };
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-const ComplianceRetention = () => {
+const ComplianceRetentionContent = () => {
   const { userProfile } = useAuth();
   const { hasPermission, loading: permLoading } = useRolePermissions();
   const isAdmin = ['super_admin', 'admin']?.includes(userProfile?.role);
 
-  // Page-level guard
-  if (!permLoading && userProfile && !isAdmin && !hasPermission('finance.compliance.view')) {
-    return <AccessDenied message="Compliance & Retention is restricted to administrators." />;
-  }
 
   const [activeTab, setActiveTab] = useState('overview');
   const [retentionRules, setRetentionRules] = useState(loadRetentionRules);
@@ -725,5 +722,13 @@ const ComplianceRetention = () => {
     </div>
   );
 };
+
+// Same access rule as before, decided before the page body mounts.
+const ComplianceRetention = () => (
+  <PageAccessGate label="Compliance & Retention" deniedMessage="Compliance & Retention is restricted to administrators."
+    allow={(profile, hasPermission) => ['super_admin', 'admin'].includes(profile?.role) || hasPermission('finance.compliance.view')}>
+    <ComplianceRetentionContent />
+  </PageAccessGate>
+);
 
 export default ComplianceRetention;

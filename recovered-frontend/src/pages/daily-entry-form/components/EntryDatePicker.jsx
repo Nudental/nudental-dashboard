@@ -1,3 +1,4 @@
+import { businessDate } from '../../../utils/businessDate';
 import React, { useState } from 'react';
 import Icon from '../../../components/AppIcon';
 
@@ -29,7 +30,7 @@ const EntryDatePicker = ({ value, onChange, disabled }) => {
           value={value}
           onChange={handleDateChange}
           disabled={disabled}
-          max={new Date()?.toISOString()?.split('T')?.[0]}
+          max={businessDate()}
           className="w-full px-4 py-3 pr-10 border border-border rounded-lg bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary disabled:opacity-60 disabled:cursor-not-allowed transition-smooth"
         />
         <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">

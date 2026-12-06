@@ -185,7 +185,7 @@ serve(async (req) => {
       dailyAverageNeeded,
       daysRemaining: days_remaining,
       monthYear: month_year,
-      appUrl: app_url || "https://nudentalr1699.builtwithrocket.new",
+      appUrl: app_url || "https://nudashboard.com",
     };
 
     const results = [];

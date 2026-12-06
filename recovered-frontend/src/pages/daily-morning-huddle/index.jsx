@@ -1,3 +1,4 @@
+import { businessDate, formatEasternTimestamp } from '../../utils/businessDate';
 import React, { useState, useEffect, useCallback } from 'react';
 import Icon from '../../components/AppIcon';
 import { useAuth } from '../../contexts/AuthContext';
@@ -124,9 +125,10 @@ const DailyMorningHuddle = () => {
   const [successMsg, setSuccessMsg] = useState('');
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [unlockLoading, setUnlockLoading] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(new Date()?.toISOString()?.split('T')?.[0]);
+  const [selectedDate, setSelectedDate] = useState(businessDate);
   const [viewingHistoryId, setViewingHistoryId] = useState(null);
   const [yesterdayActuals, setYesterdayActuals] = useState(null);
+  const [yesterdayError, setYesterdayError] = useState(false);
   const [yesterdayLoading, setYesterdayLoading] = useState(false);
 
   // Prefill state
@@ -140,71 +142,73 @@ const DailyMorningHuddle = () => {
   const canUnlock = isAdmin && huddle?.status === 'submitted';
   const canEdit = huddle?.status === 'draft' || huddle?.status === 'unlocked' || (isAdmin && huddle?.status === 'submitted');
   const canHuddleEdit = hasPermission('huddle:edit');
+  const canLoad = !permLoading && hasPermission('huddle:view') && !officesLoading &&
+    user?.id === userProfile?.id && Boolean(selectedOfficeId && offices?.some(office => office.id === selectedOfficeId));
 
-  // Load today's huddle
+  // Discard completed requests belonging to an earlier office, date or account.
   useEffect(() => {
-    if (!selectedOfficeId || !user?.id) return;
-    if (viewingHistoryId) return;
-    if (activeTab === 'today') loadTodayHuddle();
-  }, [selectedOfficeId, user?.id, activeTab, selectedDate, viewingHistoryId]);
-
-  // Load prefill data from /v2/huddle/prefill
-  useEffect(() => {
-    if (!selectedOfficeId || !selectedDate || activeTab !== 'today') return;
-    const loadPrefill = async () => {
-      setPrefillLoading(true);
-      setPrefillError(null);
+    setHuddle(null);
+    if (!canLoad || !selectedDate || !user?.id || viewingHistoryId || activeTab !== 'today') {
+      setLoading(false);
+      return;
+    }
+    let current = true;
+    async function load() {
+      setLoading(true);
+      setError(null);
       try {
-        const data = await ascendApi?.getHuddlePrefill({ officeId: selectedOfficeId, date: selectedDate });
-        setPrefill(data);
+        const row = await huddleService.getOrCreateHuddleForDate(selectedOfficeId, user.id, selectedDate);
+        if (!current) return;
+        const full = await huddleService.getHuddleById(row.id);
+        if (current) setHuddle(full);
       } catch (err) {
-        // Non-blocking — huddle still works without prefill
-        setPrefillError(err?.message || 'Prefill unavailable');
-        setPrefill(null);
+        if (current) setError(err?.message || 'Failed to load huddle');
       } finally {
-        setPrefillLoading(false);
+        if (current) setLoading(false);
       }
-    };
-    loadPrefill();
-  }, [selectedOfficeId, selectedDate, activeTab]);
+    }
+    load();
+    return () => { current = false; };
+  }, [canLoad, selectedOfficeId, user?.id, activeTab, selectedDate, viewingHistoryId]);
 
-  // Load yesterday's actuals from daily_entries for the selected office
   useEffect(() => {
-    if (!selectedOfficeId) return;
-    const loadYesterdayActuals = async () => {
+    setPrefill(null);
+    setPrefillError(null);
+    if (!canLoad || !selectedDate || activeTab !== 'today') { setPrefillLoading(false); return; }
+    let current = true;
+    setPrefillLoading(true);
+    ascendApi.getHuddlePrefill({officeId: selectedOfficeId, date: selectedDate})
+      .then(data => {
+        if (!data || data.office?.id !== selectedOfficeId || data.date !== selectedDate) throw new Error('Scope mismatch');
+        if (current) setPrefill(data);
+      })
+      .catch(() => { if (current) setPrefillError('The source did not return a report for this office and date.'); })
+      .finally(() => { if (current) setPrefillLoading(false); });
+    return () => { current = false; };
+  }, [canLoad, user?.id, selectedOfficeId, selectedDate, activeTab]);
+
+  useEffect(() => {
+    setYesterdayActuals(null);
+    setYesterdayError(false);
+    if (!canLoad || !selectedDate || activeTab !== 'today') { setYesterdayLoading(false); return; }
+    let sequence = 0;
+    const read = async () => {
+      const request = ++sequence;
       setYesterdayLoading(true);
+      setYesterdayError(false);
       try {
-        const actuals = await fetchYesterdayActualsByOffice(selectedOfficeId);
-        setYesterdayActuals(actuals);
-      } catch (err) {
-        // Non-critical
+        const data = await fetchYesterdayActualsByOffice(selectedOfficeId, selectedDate);
+        if (sequence === request) setYesterdayActuals(data);
+      } catch {
+        if (sequence === request) { setYesterdayActuals(null); setYesterdayError(true); }
       } finally {
-        setYesterdayLoading(false);
+        if (sequence === request) setYesterdayLoading(false);
       }
     };
-    loadYesterdayActuals();
-  }, [selectedOfficeId]);
-
-  // Listen for bulk import completion to reload yesterday's actuals
-  useEffect(() => {
-    const handleDailyEntriesUpdated = () => {
-      if (!selectedOfficeId) return;
-      const loadYesterdayActuals = async () => {
-        setYesterdayLoading(true);
-        try {
-          const actuals = await fetchYesterdayActualsByOffice(selectedOfficeId);
-          setYesterdayActuals(actuals);
-        } catch (err) {
-          // Non-critical
-        } finally {
-          setYesterdayLoading(false);
-        }
-      };
-      loadYesterdayActuals();
-    };
-    window.addEventListener('daily-entries-updated', handleDailyEntriesUpdated);
-    return () => window.removeEventListener('daily-entries-updated', handleDailyEntriesUpdated);
-  }, [selectedOfficeId]);
+    read();
+    window.addEventListener('daily-entries-updated', read);
+    return () => { ++sequence; window.removeEventListener('daily-entries-updated', read); };
+  }, [canLoad, user?.id, selectedOfficeId, selectedDate, activeTab]);
 
   // Redirect if user lacks huddle:view permission (after permissions loaded)
   useEffect(() => {
@@ -212,20 +216,6 @@ const DailyMorningHuddle = () => {
       navigate('/executive-overview', { replace: true });
     }
   }, [permLoading, userProfile, permissionsMap, hasPermission, navigate]);
-
-  const loadTodayHuddle = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const h = await huddleService?.getOrCreateHuddleForDate(selectedOfficeId, user?.id, selectedDate);
-      const full = await huddleService?.getHuddleById(h?.id);
-      setHuddle(full);
-    } catch (err) {
-      setError(err?.message || 'Failed to load huddle');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const loadHuddleById = async (id) => {
     navigate(`/huddle-history?id=${id}`);
@@ -380,6 +370,8 @@ const DailyMorningHuddle = () => {
         huddleDate: huddle?.huddle_date,
         submittedBy: userProfile?.full_name || '',
         huddleId: huddle?.id,
+        submittedAt: updated.submitted_at,
+        viewerId: user.id,
       });
       sendHuddleApprovalNotification({
         submitterName: userProfile?.full_name || userProfile?.email || 'Staff',
@@ -539,10 +531,18 @@ const DailyMorningHuddle = () => {
   const handlePrint = () => window.print();
 
   // Office production summary from prefill
-  const prod = prefill?.office_totals?.production;
-  const coll = prefill?.office_totals?.collections;
-  const newPt = prefill?.office_totals?.new_patients;
-  const warnings = prefill?.warnings || [];
+  const warnings = Array.isArray(prefill?.warnings) ? prefill.warnings : [];
+  const hasWarning = prefix => warnings.some(item => String(item?.message ?? item).startsWith(prefix));
+  const productionFailed = hasWarning('Production data unavailable');
+  const collectionFailed = hasWarning('Collections data unavailable');
+  const patientsFailed = hasWarning('New patients MTD data unavailable');
+  const todayCoverage = prefill?.sync?.metrics?.new_patients_today?.coverage;
+  const totals = prefill?.office_totals;
+  const prod = productionFailed ? {...totals?.production, actual_mtd:null, plus_minus:null} : totals?.production;
+  const coll = collectionFailed || productionFailed ? {...totals?.collections, collection_rate_pct:null,
+    ...(collectionFailed && {actual_mtd:null, plus_minus:null})} : totals?.collections;
+  const newPt = patientsFailed ? {...totals?.new_patients, actual_mtd:null, plus_minus:null} : totals?.new_patients;
+  const prefillSync = formatEasternTimestamp(prefill?.sync?.data_as_of);
 
   return (
     <div className="min-h-screen bg-background">
@@ -644,8 +644,10 @@ const DailyMorningHuddle = () => {
                 <p className="text-xs text-blue-700 dark:text-blue-300 font-medium leading-relaxed">
                   Huddle goals and actuals are prefilled from <code className="font-mono bg-blue-500/10 px-1 rounded">/v2/huddle/prefill</code> using <code className="font-mono bg-blue-500/10 px-1 rounded">public.goals</code>, <code className="font-mono bg-blue-500/10 px-1 rounded">provider_schedules</code>, and Dentrix/FastAPI actuals. Huddle entries are workflow snapshots for the morning meeting and do not override official Dentrix KPI totals.
                 </p>
-                {prefill?.sync?.note && (
-                  <p className="text-[11px] text-blue-600 dark:text-blue-400 italic">{prefill?.sync?.note}</p>
+                {prefill && !prefillLoading && (
+                  <p className="text-[11px] text-blue-600 dark:text-blue-400">
+                    {prefill?.sync?.basis === 'oldest_completed_incremental_cache_scan' ? 'Oldest completed report source scan' : 'Prefill source sync'}: {prefillSync || 'Unavailable'}.
+                  </p>
                 )}
                 {prefillLoading && (
                   <p className="text-[11px] text-blue-500 flex items-center gap-1">
@@ -653,7 +655,7 @@ const DailyMorningHuddle = () => {
                   </p>
                 )}
                 {prefillError && !prefillLoading && (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400">⚠ Prefill unavailable: {prefillError}. Showing workflow snapshot only.</p>
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400">⚠ Prefill unavailable: {prefillError}. The saved huddle is shown when available.</p>
                 )}
               </div>
             </div>
@@ -695,17 +697,17 @@ const DailyMorningHuddle = () => {
 
             {!loading && huddle && (
               <>
-                {/* Yesterday's Actuals — auto-populated from bulk import */}
-                {(yesterdayActuals || yesterdayLoading) && (
+                {/* Daily entry workflow values for the weekday before the selected huddle. */}
+                {selectedOfficeId && (
                   <section className="bg-gradient-to-r from-indigo-500/5 to-primary/5 border border-indigo-500/20 rounded-xl p-4">
                     <div className="flex items-center gap-2 mb-3">
                       <Icon name="History" size={15} color="#6366f1" />
-                      <h3 className="text-sm font-semibold text-foreground">Yesterday's Actuals</h3>
+                      <h3 className="text-sm font-semibold text-foreground">Previous Weekday’s EOD Entries</h3>
                       {yesterdayActuals?.date && (
                         <span className="text-xs text-muted-foreground">({yesterdayActuals?.date})</span>
                       )}
                       <span className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-full text-[10px] font-medium">
-                        <Icon name="Zap" size={9} />Auto-populated from import
+                        <Icon name="Zap" size={9} />Daily entry records
                       </span>
                     </div>
                     {yesterdayLoading ? (
@@ -732,7 +734,7 @@ const DailyMorningHuddle = () => {
                         </div>
                       </div>
                     ) : (
-                      <p className="text-xs text-muted-foreground">No import data found for yesterday. Upload via EOD Report → Bulk Import.</p>
+                      <p className="text-xs text-muted-foreground">{yesterdayError ? 'Previous weekday EOD data unavailable.' : 'No visible EOD entries for the previous weekday.'}</p>
                     )}
                     {yesterdayActuals?.providers?.length > 0 && (
                       <p className="text-[10px] text-muted-foreground mt-2">
@@ -874,7 +876,7 @@ const DailyMorningHuddle = () => {
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
                       <PrefillField label="Monthly New Patient Goal" value={fmtNumber(newPt?.goal_monthly)} helper={undefined} colorClass={undefined} />
                       <PrefillField label="MTD Actual New Patients" value={fmtNumber(newPt?.actual_mtd)} helper={undefined} colorClass={undefined} />
-                      <PrefillField label="Today's New Patients" value={fmtNumber(newPt?.actual_today)} helper="May lag until next Dentrix sync." colorClass={undefined} />
+                      <PrefillField label="Today's New Patients" value={fmtNumber(newPt?.actual_today)} helper={todayCoverage === "unavailable" ? "Today’s count is unavailable." : todayCoverage === "reported" ? "Count from the completed appointment source scan." : newPt?.actual_today === 0 ? "The source can return zero after a failed read. Today’s count is unverified." : "May lag until next Dentrix sync."} colorClass={undefined} />
                       <PrefillField label="Expected MTD New Patients" value={fmtNumber(newPt?.expected_mtd)} helper={undefined} colorClass={undefined} />
                       <PrefillField
                         label="New Patients Plus/Minus"

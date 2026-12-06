@@ -379,6 +379,21 @@ const ManualProductionEntry = () => {
   const navigate = useNavigate();
   const { hasPermission, loading: permLoading } = useRolePermissions();
 
+  // Role guard
+  useEffect(() => {
+    if (!authLoading && userProfile && !ALLOWED_ROLES?.includes(userProfile?.role)) {
+      navigate('/executive-overview', { replace: true });
+    }
+  }, [authLoading, userProfile, navigate]);
+
+  if (authLoading || permLoading || !userProfile || !ALLOWED_ROLES.includes(userProfile.role)) return null;
+  if (userProfile.role !== 'super_admin' && !hasPermission('admin.manual_entry.view')) {
+    return <AccessDenied message="Manual Production Entry requires the admin.manual_entry.view permission." />;
+  }
+  return <ManualProductionContent key={userProfile.id} userProfile={userProfile} />;
+};
+
+const ManualProductionContent = ({ userProfile }) => {
   const [offices, setOffices] = useState([]);
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -397,18 +412,6 @@ const ManualProductionEntry = () => {
     { label: 'Dashboard', path: '/executive-overview' },
     { label: 'Manual Production Entry — Exception Use Only' },
   ];
-
-  // Role guard
-  useEffect(() => {
-    if (!authLoading && userProfile && !ALLOWED_ROLES?.includes(userProfile?.role)) {
-      navigate('/executive-overview', { replace: true });
-    }
-  }, [authLoading, userProfile, navigate]);
-
-  // Permission-based guard
-  if (!permLoading && !authLoading && userProfile && ALLOWED_ROLES?.includes(userProfile?.role) && !hasPermission('admin.manual_entry.view') && userProfile?.role !== 'super_admin') {
-    return <AccessDenied message="Manual Production Entry requires the admin.manual_entry.view permission." />;
-  }
 
   // Load offices
   useEffect(() => {

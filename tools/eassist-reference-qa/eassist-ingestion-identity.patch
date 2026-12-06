@@ -1,0 +1,17 @@
+--- a/scripts/eassist_ingest_daily.py
++++ b/scripts/eassist_ingest_daily.py
+@@ -51,3 +51,3 @@
+-    "Barnegat": "14000000000433",
+-    "Brick": "14000000000434",
+-    "Eatontown": "14000000000432",
++    "Barnegat": "14000000000434",
++    "Brick": "14000000000435",
++    "Eatontown": "14000000000433",
+@@ -592 +592 @@
+-    if not office:
++    if office not in EXPECTED_OFFICES:
+@@ -638,0 +639 @@
++        return "failed", None, report_dt, "Email office identifiers disagree; reference withheld"
+@@ -771,0 +773,2 @@
++    if office not in EXPECTED_OFFICES:
++        return

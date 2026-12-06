@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { clinicalFinancialPermission } from '../config/clinicalAccess';
 
 const personalResourcePermissions = new Set([
   'inventory:edit',
@@ -41,39 +42,57 @@ function canReviewInsurance(userId) {
   return pendingReviews.get(userId);
 }
 
+const pendingFinanceAccess = new Map();
+function regionalFinanceAccess(id) {
+  if (!pendingFinanceAccess.has(id)) {
+    const pending = Promise.resolve(supabase.rpc('regional_finance_report_access'))
+      .then(({data,error}) => error || typeof data !== 'boolean' ? null : data, () => null)
+      .finally(() => pendingFinanceAccess.delete(id));
+    pendingFinanceAccess.set(id,pending);
+  }
+  return pendingFinanceAccess.get(id);
+}
+
 /**
  * Hook to load and check role permissions for the current user.
  * Fetches from role_permissions table based on userProfile.role.
  */
+const EMPTY = Object.freeze({});
+
 const useRolePermissions = () => {
   const { user, userProfile } = useAuth();
   const hasPersonalResources = user?.app_metadata?.nu_dashboard_resources === true
     && user.id === userProfile?.id
     && userProfile?.is_active === true
     && userProfile?.is_approved === true;
-  const [permissionsMap, setPermissionsMap] = useState({});
-  const [loading, setLoading] = useState(true);
+  // Permissions are evaluated for one verified principal and role. A result
+  // loaded for an earlier account or role is never used for the current one:
+  // until the current principal's own result arrives, the hook reports
+  // loading and grants nothing.
+  const role = userProfile?.role || null;
+  const principalId = userProfile?.id || null;
+  const principalMismatch = Boolean(principalId) && user?.id !== principalId;
+  const principalKey = principalId && role && !principalMismatch ? JSON.stringify([principalId, role, userProfile?.is_active, userProfile?.is_approved, userProfile?.status]) : null;
+  const [loaded, setLoaded] = useState({ key: null, map: {} });
   const request = useRef(0);
 
   const loadPermissions = useCallback(async () => {
     const sequence = ++request.current;
-    setLoading(true);
-    setPermissionsMap({});
-    const role = userProfile?.role;
-    if (!role) {
-      setPermissionsMap({});
-      setLoading(false);
+    if (!principalKey) {
+      setLoaded({ key: null, map: {} });
       return;
     }
-    const dailyReview = await canReviewInsurance(userProfile.id);
-    if (sequence !== request.current) return;
-    // Super admin and admin always have all permissions — skip DB query entirely
-    if (role === 'super_admin') {
-      setPermissionsMap({ __all: true, 'insurance.daily.review': dailyReview });
-      setLoading(false);
-      return;
-    }
+    const commit = (map) => {
+      if (sequence === request.current) setLoaded({ key: principalKey, map });
+    };
     try {
+      const dailyReview = await canReviewInsurance(principalId);
+      if (sequence !== request.current) return;
+      // Super admin always has all permissions — skip DB query entirely
+      if (role === 'super_admin') {
+        commit({ __all: true, 'insurance.daily.review': dailyReview });
+        return;
+      }
       const { data, error } = await supabase
         ?.from('role_permissions')
         ?.select('permission, enabled')
@@ -83,29 +102,37 @@ const useRolePermissions = () => {
       data?.forEach((row) => {
         map[row?.permission] = row?.enabled;
       });
-      if (role === 'staff') {
-        const purchasing = await supabase.from('purchasing_record_admins').select('user_id').eq('user_id', userProfile.id).maybeSingle();
+      if (role === 'staff' || role === 'regional_clinical_manager') {
+        const purchasing = await supabase.from('purchasing_record_admins').select('user_id').eq('user_id', principalId).maybeSingle();
         if (purchasing.data) map['purchasing.records.manage'] = true;
-        const grants = await supabase.from('staff_workflow_grants').select('permission').eq('user_id', userProfile.id);
+      }
+      if (role === 'staff') {
+        const grants = await supabase.from('staff_workflow_grants').select('permission').eq('user_id', principalId);
         if (!grants.error) grants.data.forEach(({permission}) => {map[permission] = true;});
       }
       if (role === 'regional_manager' || role === 'staff') {
-        const payroll = await supabase.from('named_payroll_permissions').select('permission').eq('user_id', userProfile.id);
+        const payroll = await supabase.from('named_payroll_permissions').select('permission').eq('user_id', principalId);
         if (!payroll.error) payroll.data.forEach(({permission}) => {map[permission] = true;});
       }
-      if (sequence !== request.current) return;
-      setPermissionsMap(map);
+      map['finance.regional_reports.view'] = role === 'regional_manager' && userProfile.is_active && userProfile.is_approved && userProfile.status === 'Active'
+        ? await regionalFinanceAccess(principalId) : false;
+      commit(map);
     } catch (err) {
       console.error('Failed to load role permissions:', err);
-      if (sequence === request.current) setPermissionsMap({});
-    } finally {
-      if (sequence === request.current) setLoading(false);
+      commit({});
     }
-  }, [userProfile?.id, userProfile?.role]);
+  }, [principalKey]);
 
   useEffect(() => {
     loadPermissions();
   }, [loadPermissions]);
+
+  const current = principalKey !== null && loaded.key === principalKey;
+  const permissionsMap = current ? loaded.map : EMPTY;
+  // No profile: nothing to wait for, nothing granted (unchanged). A profile
+  // whose own result has not arrived yet, or that does not match the signed-in
+  // user, is still loading.
+  const loading = principalId ? !current : false;
 
   /**
    * Check if the current user has a specific permission.
@@ -115,9 +142,12 @@ const useRolePermissions = () => {
    */
   const hasPermission = useCallback(
     (permissionKey) => {
+      // The clinical role never gets financial report capabilities (approved QA decision).
+      if (userProfile?.role === 'regional_clinical_manager' && clinicalFinancialPermission(permissionKey)) return false;
       if (permissionKey === 'resources.inventory.assigned_scans') return hasPersonalResources;
       if (hasPersonalResources && personalResourcePermissions.has(permissionKey)) return true;
       if (permissionKey === 'insurance.daily.review') return !!permissionsMap[permissionKey];
+      if (!current) return false;
       if (permissionsMap?.__all) return true;
 
       // dashboard:executive_overview is strictly DB-controlled — no fallback for any role
@@ -168,7 +198,7 @@ const useRolePermissions = () => {
 
       return !!permissionsMap?.[permissionKey];
     },
-    [permissionsMap, userProfile?.role, hasPersonalResources]
+    [current, permissionsMap, userProfile?.role, hasPersonalResources]
   );
 
   return { hasPermission, permissionsMap, loading };

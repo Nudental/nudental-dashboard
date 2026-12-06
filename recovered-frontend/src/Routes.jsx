@@ -1,3 +1,4 @@
+import { useAuth } from './contexts/AuthContext';
 import React, { useEffect, Suspense } from "react";
 import { BrowserRouter, Routes as RouterRoutes, Route, useNavigate } from "react-router-dom";
 import ScrollToTop from "components/ScrollToTop";
@@ -88,13 +89,16 @@ function SWNavigationListener() {
 }
 
 const Routes = () => {
+  const {profileGateStatus} = useAuth();
   return (
     <BrowserRouter>
       <ErrorBoundary>
         <ScrollToTop />
-        <SWNavigationListener />
-        <SupplyToast />
-        <HelpCenter />
+        {profileGateStatus === 'ok' && <>
+          <SWNavigationListener />
+          <SupplyToast />
+          <HelpCenter />
+        </>}
         <RouterRoutes>
           {/* Public routes — no layout */}
           <Route path="/login" element={<Login />} />
@@ -141,6 +145,8 @@ const Routes = () => {
             <Route path="/pending-approvals" element={<PendingApprovals />} />
             <Route path="/patient-follow-up" element={<PatientFollowup />} />
             <Route path="/office-calls" element={<PatientFollowup officeCalls />} />
+            <Route path="/office-texts" element={<PatientFollowup communications="office-texts" />} />
+            <Route path="/internal-campaigns" element={<PatientFollowup communications="internal-campaigns" />} />
             <Route path="/request-supplies" element={<RequestSupplies />} />
             <Route path="/front-desk-approvals" element={<FrontDeskApprovals />} />
             <Route path="/audit-dashboard" element={<AuditDashboard />} />

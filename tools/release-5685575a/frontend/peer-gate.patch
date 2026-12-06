@@ -1,0 +1,219 @@
+--- a/src/contexts/AuthContext.jsx
++++ b/src/contexts/AuthContext.jsx
+@@ -43,8 +43,11 @@
+ 
+   const principal = useRef({ id: null })
+   const pendingProfile = useRef(null)
++  const blockedNotice = useRef(null)
++  const otpChallenge = useRef(null)
+   const profileGateStatusRef = useRef('loading')
+   const setProfileGateStatus = useCallback(status => {
++    if (status !== 'otp_required') otpChallenge.current = null
+     profileGateStatusRef.current = status
+     commitProfileGateStatus(status)
+   }, [])
+@@ -72,6 +75,7 @@
+ 
+       // trusted:false — OTP required
+       setOtpDeliveryHint(result?.delivery_hint || '');
++      otpChallenge.current = {account};
+       setProfileGateStatus('otp_required');
+     } catch (err) {
+       if (principal.current !== account) return;
+@@ -80,6 +84,16 @@
+       setProfileGateStatus('ok');
+     }
+   }, []);
++
++  const blockAccount = useCallback(async (account, message) => {
++    if (principal.current !== account) return null
++    blockedNotice.current = message
++    setUserProfile(null)
++    setProfileGateMessage(message)
++    setProfileGateStatus('blocked')
++    await supabase.auth.signOut({scope: 'local'})
++    return 'blocked'
++  }, [setProfileGateStatus])
+ 
+   // ─── Profile gate fetch ───────────────────────────────────────────────────
+   // Fetches user_profiles, evaluates gate, signs out blocked users.
+@@ -116,33 +130,13 @@
+       if (principal.current !== account) return null
+ 
+       if (error) {
+-        // RLS / network / config error — surface safely, do not bypass
+         console.error('[AuthContext] Profile fetch error:', error?.code, error?.message)
+-        setProfileGateStatus('blocked')
+-        setProfileGateMessage(
+-          'Unable to verify your account profile. Please contact your administrator.'
+-        )
+-        setUserProfile(null)
+-        // Sign out local Supabase session only.
+-        // IMPORTANT: nu_device_token (HttpOnly cookie from api.nudashboard.com) is NOT cleared here.
+-        await supabase?.auth?.signOut({ scope: 'local' })
+-        return 'blocked'
++        return await blockAccount(account, 'Unable to verify your account profile. Please contact your administrator.')
+       }
+ 
+       const gateResult = evaluateGate(data)
+-
+       if (gateResult === 'blocked') {
+-        // Sign out local Supabase session only — do not leave a blocked user authenticated.
+-        // IMPORTANT: nu_device_token (HttpOnly cookie from api.nudashboard.com) is NOT cleared here.
+-        await supabase?.auth?.signOut({ scope: 'local' })
+-        if (principal.current !== account) return null
+-        setUser(null)
+-        setUserProfile(null)
+-        setProfileGateStatus('blocked')
+-        setProfileGateMessage(
+-          'Your dashboard account is not active. Please contact your administrator.'
+-        )
+-        return 'blocked'
++        return await blockAccount(account, 'Your dashboard account is not active. Please contact your administrator.')
+       }
+ 
+       // Profile is valid — store it
+@@ -162,25 +156,18 @@
+     } catch (err) {
+       if (principal.current !== account) return null
+       console.error('[AuthContext] Unexpected profile gate error:', err)
+-      setProfileGateStatus('blocked')
+-      setProfileGateMessage(
+-        'Unable to verify your account profile. Please contact your administrator.'
+-      )
+-      setUserProfile(null)
+-      // Sign out local Supabase session only.
+-      // IMPORTANT: nu_device_token (HttpOnly cookie from api.nudashboard.com) is NOT cleared here.
+-      await supabase?.auth?.signOut({ scope: 'local' })
+-      return 'blocked'
++      return blockAccount(account, 'Unable to verify your account profile. Please contact your administrator.')
+     } finally {
+       if (pendingProfile.current === account) pendingProfile.current = null
+       if (principal.current === account) setProfileLoading(false)
+     }
+-  }, [runOtpCheck])
++  }, [runOtpCheck, blockAccount])
+ 
+   // ─── Auth state change handler ────────────────────────────────────────────
+   const handleAuthStateChange = useCallback((event, session) => {
+     const id = session?.user?.id ?? null
+     if (principal.current.id !== id) {
++      if (id) blockedNotice.current = null
+       principal.current = { id }
+       pendingProfile.current = null
+       setUserProfile(null)
+@@ -237,8 +224,8 @@
+     } else {
+       setUserProfile(null)
+       setProfileLoading(false)
+-      setProfileGateStatus(null)
+-      setProfileGateMessage('')
++      setProfileGateStatus(blockedNotice.current ? 'blocked' : null)
++      setProfileGateMessage(blockedNotice.current || '')
+       setOtpDeliveryHint('')
+     }
+   }, [fetchProfileAndEvaluateGate])
+@@ -290,6 +277,9 @@
+   }
+ 
+   const signOut = async () => {
++    const account = principal.current
++    if (account.id !== (user?.id ?? null)) return {superseded: true}
++    blockedNotice.current = null
+     try {
+       // scope:'local' clears only the local Supabase session (localStorage tokens).
+       // IMPORTANT: nu_device_token (HttpOnly cookie set by api.nudashboard.com) is
+@@ -297,6 +287,7 @@
+       // so the trusted-browser OTP check works correctly on re-login.
+       // No document.cookie manipulation. No broad cookie clearing.
+       const { error } = await supabase?.auth?.signOut({ scope: 'local' })
++      if (principal.current.id && principal.current !== account) return {superseded: true, error}
+       if (!error) {
+         setUser(null)
+         setUserProfile(null)
+@@ -357,10 +348,14 @@
+ 
+   // Called by OTP challenge screen after successful verification (or fail-open)
+   // Advances gate from 'otp_required' to 'ok'
++  const challenge = otpChallenge.current
+   const advanceOtpGate = useCallback(() => {
++    if (!challenge || challenge !== otpChallenge.current || challenge.account !== principal.current
++        || profileGateStatusRef.current !== 'otp_required') return false
+     setProfileGateStatus('ok')
+     setOtpDeliveryHint('')
+-  }, [])
++    return true
++  }, [challenge, setProfileGateStatus])
+ 
+   const currentProfile = userProfile?.id === user?.id ? userProfile : null
+   const registerProfile = useOwnerRegisterProfile(currentProfile,user,loading || profileLoading || profileGateStatus !== "ok");
+--- a/src/pages/otp-challenge/index.jsx
++++ b/src/pages/otp-challenge/index.jsx
+@@ -198,8 +198,7 @@
+ 
+       if (result?.verified === true) {
+         // Success — advance gate and go to dashboard ONLY on verified === true
+-        advanceOtpGate();
+-        navigate('/', { replace: true });
++        if (advanceOtpGate()) navigate('/', { replace: true });
+         return;
+       }
+ 
+@@ -238,16 +237,14 @@
+ 
+       // otp_disabled — proceed to dashboard (fail-open for OTP send only)
+       if (result?.reason === 'otp_disabled') {
+-        advanceOtpGate();
+-        navigate('/', { replace: true });
++        if (advanceOtpGate()) navigate('/', { replace: true });
+         return;
+       }
+ 
+       // api_error fail-open for send (not verify)
+       if (result?._failOpen) {
+         console.warn('[OtpChallenge] send-login-otp fail-open — allowing dashboard (OTP only)');
+-        advanceOtpGate();
+-        navigate('/', { replace: true });
++        if (advanceOtpGate()) navigate('/', { replace: true });
+         return;
+       }
+ 
+--- a/src/components/layout/Header.jsx
++++ b/src/components/layout/Header.jsx
+@@ -182,8 +182,8 @@
+   }, {});
+ 
+   const handleLogout = async () => {
+-    await signOut();
+-    navigate('/login');
++    const result = await signOut();
++    if (!result?.superseded && !result?.error) navigate('/login');
+   };
+ 
+   const toggleUserMenu = () => setUserMenuOpen(!userMenuOpen);
+--- a/src/components/layout/MainLayout.jsx
++++ b/src/components/layout/MainLayout.jsx
+@@ -206,8 +206,8 @@
+       <GateBlockedScreen
+         message={profileGateMessage}
+         onSignOut={async () => {
+-          await signOut();
+-          navigate('/login', { replace: true });
++          const result = await signOut();
++          if (!result?.superseded && !result?.error) navigate('/login', { replace: true });
+         }}
+       />
+     );
+--- a/src/pages/account-settings/index.jsx
++++ b/src/pages/account-settings/index.jsx
+@@ -157,8 +157,8 @@
+   const handleDeactivate = async () => {
+     try {
+       await updateProfile({ is_active: false, status: 'Inactive' });
+-      await signOut();
+-      navigate('/login');
++      const result = await signOut();
++      if (!result?.superseded && !result?.error) navigate('/login');
+     } catch (err) {
+       console.error('Deactivation error:', err);
+     }

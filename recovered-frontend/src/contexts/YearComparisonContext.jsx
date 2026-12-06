@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
 
 const YearComparisonContext = createContext({});
@@ -10,6 +11,9 @@ export const useYearComparison = () => {
 };
 
 export const YearComparisonProvider = ({ children }) => {
+  const { user, profileGateStatus } = useAuth();
+  const subject = profileGateStatus === 'ok' ? user?.id : null;
+  const active = useRef(null);
   // Available years fetched from Supabase
   const [availableYears, setAvailableYears] = useState([]);
   const [yearsLoading, setYearsLoading] = useState(true);
@@ -25,6 +29,9 @@ export const YearComparisonProvider = ({ children }) => {
 
   // Fetch available years dynamically from monthly_executive_analytics
   const fetchAvailableYears = useCallback(async () => {
+    const request = active.current;
+    if (!request || request.subject !== subject) return;
+    const isCurrent = () => active.current === request;
     setYearsLoading(true);
     try {
       const { data, error } = await supabase
@@ -32,6 +39,7 @@ export const YearComparisonProvider = ({ children }) => {
         ?.select('report_year')
         ?.order('report_year', { ascending: false });
 
+      if (!isCurrent()) return;
       if (error) throw error;
 
       // Distinct years
@@ -39,17 +47,23 @@ export const YearComparisonProvider = ({ children }) => {
       years?.sort((a, b) => b - a); // newest first
       setAvailableYears(years);
     } catch (err) {
+      if (!isCurrent()) return;
       console.warn('Failed to fetch available years:', err?.message);
       // Fallback to current year
       setAvailableYears([new Date()?.getFullYear()]);
     } finally {
-      setYearsLoading(false);
+      if (isCurrent()) setYearsLoading(false);
     }
-  }, []);
+  }, [subject]);
 
   useEffect(() => {
-    fetchAvailableYears();
-  }, [fetchAvailableYears]);
+    active.current = subject ? {subject} : null;
+    setAvailableYears([]);
+    setSelectedYears([]);
+    if (subject) fetchAvailableYears();
+    else setYearsLoading(false);
+    return () => { active.current = null; };
+  }, [subject, fetchAvailableYears]);
 
   // Toggle a year selection (max 3)
   const toggleYear = useCallback((year) => {

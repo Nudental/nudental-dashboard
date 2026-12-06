@@ -8,6 +8,7 @@ import Icon from '../../components/AppIcon';
 import { fetchSyncLogs, fetchConflicts, resolveConflict as resolveConflictDB, validateAllEndpoints } from '../../services/ascendSyncService';
 import useRolePermissions from '../../hooks/useRolePermissions';
 import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 import { supabase } from '../../lib/supabase';
 
 // ─── API base for new endpoint ────────────────────────────────────────────────
@@ -223,7 +224,7 @@ function CollapsibleSection({ title, subtitle, icon, defaultOpen = true, childre
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
-export default function SyncDashboard() {
+function SyncDashboardContent() {
   const { userProfile } = useAuth();
   const { hasPermission, loading: permLoading } = useRolePermissions();
 
@@ -261,10 +262,6 @@ export default function SyncDashboard() {
 
   const isAdmin = ['super_admin', 'admin']?.includes(userProfile?.role);
 
-  // Page-level guard (V689 preserved)
-  if (!permLoading && userProfile && !isAdmin && !hasPermission('admin.sync.view')) {
-    return <AccessDenied message="Sync Dashboard is restricted to administrators." />;
-  }
 
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
@@ -1034,5 +1031,14 @@ export default function SyncDashboard() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function SyncDashboard() {
+  return (
+    <PageAccessGate label="Sync Dashboard" deniedMessage="Sync Dashboard is restricted to administrators."
+      allow={(profile, hasPermission) => ['super_admin', 'admin'].includes(profile?.role) || hasPermission('admin.sync.view')}>
+      <SyncDashboardContent />
+    </PageAccessGate>
   );
 }

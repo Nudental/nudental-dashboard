@@ -1,0 +1,15 @@
+{
+  "entry_sha256": "5685575a26fdbb20e5fc7b133d29e3e439fe944ef36d79bd5dd2414fef460dfa",
+  "relocated_rebuild": true,
+  "clean_private_output_verified_files": 60,
+  "byte_identical_reports": [
+    "source-correspondence.json",
+    "production-account-switch.patch",
+    "pages-graph.json"
+  ],
+  "optimization_blocked_before_outputs": {
+    "prepare-source.py": true,
+    "build-pages.py": true
+  },
+  "production_or_qa_connections": 0
+}

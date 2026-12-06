@@ -1,3 +1,4 @@
+import {canReadRawRegisters} from '../../config/ownerRegister';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { readCompleteAuditEntries, getAuditYearRange } from '../../services/auditReadService';
 import Breadcrumb from '../../components/layout/Breadcrumb';
@@ -5,14 +6,10 @@ import Icon from '../../components/AppIcon';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOffice } from '../../contexts/OfficeContext';
-import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import useRolePermissions from '../../hooks/useRolePermissions';
-import { AccessDenied } from '../../hooks/useRbacGuard';
 import { ascendApi } from '../../services/ascendApi';
 import { getLocationIdByOfficeId } from '../../constants/offices';
 
-const ALLOWED_ROLES = ['super_admin', 'admin', 'regional_manager', 'regional_clinical_manager', 'office_manager'];
 
 const fmtCurrency = (v) =>
   v == null || !isFinite(Number(v)) ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })?.format(Number(v));
@@ -110,10 +107,7 @@ const EntryDetailModal = ({ entry, onClose }) => {
 
 // ── Main Component ──────────────────────────────────────────────────────────
 const TransactionAudit = () => {
-  const { userProfile, loading: authLoading } = useAuth();
   const { offices: accessibleOffices, canSwitchOffice, officesLoading } = useOffice();
-  const navigate = useNavigate();
-  const { hasPermission, loading: permLoading } = useRolePermissions();
 
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -148,18 +142,6 @@ const TransactionAudit = () => {
     { label: 'Dashboard', path: '/executive-overview' },
     { label: 'Daily Entries Sync Audit' },
   ];
-
-  // Access control — role array + permission key guard
-  useEffect(() => {
-    if (!authLoading && userProfile && !ALLOWED_ROLES?.includes(userProfile?.role)) {
-      navigate('/executive-overview');
-    }
-  }, [userProfile, authLoading, navigate]);
-
-  // Permission-based guard (for roles in ALLOWED_ROLES but without the key)
-  if (!permLoading && !authLoading && userProfile && ALLOWED_ROLES?.includes(userProfile?.role) && !hasPermission('finance.audit.view') && userProfile?.role !== 'super_admin') {
-    return <AccessDenied message="Transaction Audit access requires the finance.audit.view permission." />;
-  }
 
   // Derive accessible office IDs from OfficeContext
   const accessibleOfficeIds = useMemo(() => {
@@ -412,7 +394,7 @@ const TransactionAudit = () => {
     URL.revokeObjectURL(url);
   };
 
-  if (authLoading || officesLoading) {
+  if (officesLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="loading-spinner" />
@@ -794,4 +776,8 @@ const AuditTable = ({ entries, onRowClick }) => (
   </table>
 );
 
-export default TransactionAudit;
+export default function TransactionAuditEntry() {
+  const {userProfile,loading} = useAuth();
+  if (loading) return null;
+  return canReadRawRegisters(userProfile) ? <TransactionAudit key={userProfile.id} /> : <p role="alert">Financial register access restricted.</p>;
+}

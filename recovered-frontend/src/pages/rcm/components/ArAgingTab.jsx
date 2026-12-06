@@ -221,6 +221,7 @@ const ArAgingTab = ({ dateRange, officeId, refreshKey, offices }) => {
       setRows(data || []);
       setPage(1);
     } catch (e) {
+      setRows([]);
       setLegacyError(e?.message || 'Failed to load claim follow-up detail');
     } finally {
       setLegacyLoading(false);
@@ -693,7 +694,7 @@ const ArAgingTab = ({ dateRange, officeId, refreshKey, offices }) => {
         </div>
 
         {/* Legacy summary mini-cards (labeled as claim-derived) */}
-        {!legacyLoading && legacySummary && (
+        {!legacyLoading && !legacyError && legacySummary && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
               { label: 'Claim-Derived Total',   value: fmtCurrency(legacySummary?.totalAR), color: 'bg-slate-500' },

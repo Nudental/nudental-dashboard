@@ -3,7 +3,9 @@ const parser=require(path.join(process.env.NDASH_PARSER_ROOT||path.join(__dirnam
 const source=fs.readFileSync(path.join(__dirname,'../recovered-frontend/src/components/GlobalFilterBar.jsx'),'utf8'),tree=parser.parse(source,{sourceType:'module',plugins:['jsx']});const vars=new Map();
 function walk(n,fn){if(!n||typeof n!=='object')return;fn(n);for(const [key,v]of Object.entries(n)){if(['loc','start','end','extra'].includes(key))continue;if(Array.isArray(v))v.forEach(x=>walk(x,fn));else if(v&&typeof v==='object')walk(v,fn)}}walk(tree,n=>{if(n.type==='VariableDeclarator'&&n.id.type==='Identifier')vars.set(n.id.name,n.init)});
 const code=n=>source.slice(n.start,n.end),safe=vm.runInNewContext('('+code(vars.get('buildSafeFilters'))+')');
-function run(name,allowProviderType,value){const state={},ctx={allowProviderType,pendingOffices:['qa-one','qa-two'],pendingLOB:[],pendingViewBy:'location',pendingDate:'custom',pendingCustomStart:'2026-07-01',pendingCustomEnd:'2026-08-31',console:{warn:()=>{}},buildSafeFilters:safe,onFiltersChange:v=>state.output=v};for(const key of ['Date','Offices','LOB','ViewBy','CustomStart','CustomEnd'])ctx['setPending'+key]=v=>state[key]=v;ctx.setDirty=v=>state.dirty=v;vm.runInNewContext('('+code(vars.get(name).arguments[0])+')',ctx)(value);return JSON.parse(JSON.stringify(state))}
+function run(name,allowProviderType,value,scope={allowAllLocations:true,safeOffices:[]}){
+const clampScopedOffices = vm.runInNewContext('('+code(vars.get('clampScopedOffices').arguments[0])+')', scope);
+const state={},ctx={allowProviderType,clampScopedOffices,pendingOffices:['qa-one','qa-two'],pendingLOB:[],pendingViewBy:'location',pendingDate:'custom',pendingCustomStart:'2026-07-01',pendingCustomEnd:'2026-08-31',console:{warn:()=>{}},buildSafeFilters:safe,onFiltersChange:v=>state.output=v};for(const key of ['Date','Offices','LOB','ViewBy','CustomStart','CustomEnd'])ctx['setPending'+key]=v=>state[key]=v;ctx.setDirty=v=>state.dirty=v;vm.runInNewContext('('+code(vars.get(name).arguments[0])+')',ctx)(value);return JSON.parse(JSON.stringify(state))}
 test('Operations incoming provider grouping resolves to its supported Location view',()=>assert.equal(vm.runInNewContext(code(vars.get('viewBy')),{allowProviderType:false,filters:{viewBy:'provider_type'}}),'location'));
 test('shared grouping remains Provider Type where supported',()=>assert.equal(vm.runInNewContext(code(vars.get('viewBy')),{allowProviderType:true,filters:{viewBy:'provider_type'}}),'provider_type'));
 test('unsupported grouping cannot be emitted by the selection callback',()=>{const r=run('handleViewByChange',false,'provider_type');assert.equal(r.ViewBy,'location');assert.equal(r.output.viewBy,'location');assert.deepEqual(r.output.selectedOfficeIds,['qa-one','qa-two']);assert.equal(r.output.customStartDate,'2026-07-01');assert.equal(r.output.customEndDate,'2026-08-31')});
@@ -17,3 +19,13 @@ test('Provider Type option is visibly disabled only for unsupported views',()=>{
 const page=fs.readFileSync(path.join(__dirname,'../recovered-frontend/src/pages/operations/index.jsx'),'utf8'),pageTree=parser.parse(page,{sourceType:'module',plugins:['jsx']});let optIn;
 walk(pageTree,n=>{if(n.type==='JSXOpeningElement'&&n.name.name==='GlobalFilterBar')optIn=n.attributes.find(a=>a.name?.name==='allowProviderType')?.value.expression});
 test('Operations declares the grouping limit at the shared filter boundary',()=>assert.equal(optIn?vm.runInNewContext(page.slice(optIn.start,optIn.end)):true,false));
+
+test('manager presets are limited to the currently verified office choices', () => {
+  const scope = { allowAllLocations: false, safeOffices: [{ id: 'qa-one' }, { id: 'qa-two' }] };
+  const filtered = run('handleLoadPreset', false, { selectedOfficeIds: ['qa-one', 'unassigned'] }, scope);
+  assert.deepEqual(filtered.output.selectedOfficeIds, ['qa-one']);
+  const noLongerAssigned = run('handleLoadPreset', false, { selectedOfficeIds: ['unassigned'] }, scope);
+  assert.deepEqual(noLongerAssigned.output.selectedOfficeIds, ['qa-one', 'qa-two']);
+  const dependencies = vars.get('handleLoadPreset').arguments[1].elements.map((node) => node.name);
+  assert.ok(dependencies.includes('clampScopedOffices'), 'preset must capture changes to office scope');
+});

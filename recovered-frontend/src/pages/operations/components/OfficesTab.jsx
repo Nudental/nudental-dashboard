@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Icon from '../../../components/AppIcon';
-import { fetchOfficesHeatmap, fetchOfficesHeatmapPrior, fmtCurrency, fmtPct, fmtNum, exportToCSV } from '../../../services/operationsService';
+import { fetchOfficesHeatmap, fetchOfficesHeatmapPrior, fmtCurrency, fmtPct, fmtNum, exportToCSV, completeTotal, fmtCoverage } from '../../../services/operationsService';
 import { resolveOfficeName } from '../../../constants/offices';
 
 const COLUMNS = [
@@ -85,7 +85,10 @@ const OfficesTab = ({ dateRange, officeIds, offices }) => {
       setPriorData(prior || []);
 
       // Track offices with partial API errors for warning banner
-      const partial = (current || [])?.filter((r) => r?._partialError || r?._apiError);
+      // Includes offices whose source answered "unavailable" or omitted a measure.
+      const partial = (current || [])?.filter((r) => r?._partialError || r?._apiError
+        || ['grossProduction', 'netProduction', 'totalCollections', 'newPatients']
+          .some((k) => r?.[k] === null || r?.[k] === undefined));
       setPartialDataOffices(partial?.map((r) => officeMap?.[r?.office_id] || resolveOfficeName(r?.office_id)));
     } catch (e) {
       console.error('OfficesTab fetch error:', e);
@@ -149,33 +152,6 @@ const OfficesTab = ({ dateRange, officeIds, offices }) => {
 
   const numericCols = COLUMNS?.filter((c) => c?.numeric && c?.key !== 'name');
 
-  // Weighted average for collection_pct uses net_production as weight
-  const totalNetProduction = rows?.reduce((a, r) => a + (r?.net_production !== null && isFinite(r?.net_production) ? r?.net_production : 0), 0);
-  const totalUcrFee = rows?.reduce((a, r) => a + (r?.ucr_fee !== null && isFinite(r?.ucr_fee) ? r?.ucr_fee : 0), 0);
-  const weightedAvg = {};
-  numericCols?.forEach((c) => {
-    if (c?.key === 'collection_pct') {
-      const totalColl = rows?.reduce((a, r) => a + (r?.collections !== null && isFinite(r?.collections) ? Math.abs(r?.collections) : 0), 0);
-      weightedAvg[c.key] = totalNetProduction > 0 ? (totalColl / totalNetProduction) * 100 : null;
-    } else if (c?.key?.includes('pct')) {
-      const wSum = rows?.reduce((a, r) => {
-        const w = r?.ucr_fee !== null && isFinite(r?.ucr_fee) ? r?.ucr_fee : 0;
-        const v = r?.[c?.key];
-        return a + (v !== null && isFinite(v) ? w * v : 0);
-      }, 0);
-      weightedAvg[c.key] = totalUcrFee > 0 ? wSum / totalUcrFee : null;
-    } else {
-      const vals = rows?.map((r) => r?.[c?.key])?.filter((v) => v !== null && isFinite(v));
-      weightedAvg[c.key] = vals?.length > 0 ? vals?.reduce((a, b) => a + b, 0) / vals?.length : null;
-    }
-  });
-
-  const total = {};
-  numericCols?.forEach((c) => {
-    const vals = rows?.map((r) => r?.[c?.key])?.filter((v) => v !== null && isFinite(v));
-    total[c.key] = vals?.length > 0 ? vals?.reduce((a, b) => a + b, 0) : null;
-  });
-
   // Compute percentile ranks per numeric column
   const rankMaps = {};
   numericCols?.forEach((c) => {
@@ -217,6 +193,51 @@ const OfficesTab = ({ dateRange, officeIds, offices }) => {
 
   let displayRows = getDisplayRows();
 
+  // ── Aggregate rows (Total and Weighted Avg) ───────────────────────────────
+  // Computed from the rows on screen (so Last Year aggregates last year).
+  // An aggregate is shown only when every office on screen reported the
+  // inputs it needs; otherwise it is withheld and labelled with its coverage.
+  // A true 0 counts as reported. Office rows themselves stay fully visible.
+  const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+  const expectedOffices = displayRows?.length ?? 0;
+  const aggregate = { total: {}, weightedAvg: {} };
+  numericCols?.forEach((c) => {
+    const total = completeTotal(displayRows?.map((r) => r?.[c?.key]), expectedOffices);
+    aggregate.total[c.key] = total;
+    if (c?.key === 'collection_pct') {
+      // Collections ÷ net production across offices; both inputs required per office.
+      const covered = displayRows?.filter((r) => isNum(r?.net_production) && isNum(r?.collections))?.length ?? 0;
+      const net = completeTotal(displayRows?.map((r) => r?.net_production), expectedOffices);
+      const coll = completeTotal(displayRows?.map((r) => (isNum(r?.collections) ? Math.abs(r?.collections) : null)), expectedOffices);
+      const complete = net.complete && coll.complete;
+      aggregate.weightedAvg[c.key] = {
+        covered, expected: expectedOffices, complete,
+        value: complete && net.value > 0 ? (coll.value / net.value) * 100 : null,
+      };
+    } else if (c?.key?.includes('pct')) {
+      // UCR-weighted average; an office with a true 0 UCR has weight 0 and needs no rate.
+      const usable = displayRows?.filter((r) => isNum(r?.ucr_fee) && (r?.ucr_fee === 0 || isNum(r?.[c?.key]))) ?? [];
+      const complete = expectedOffices > 0 && usable.length === expectedOffices;
+      const weight = usable.reduce((a, r) => a + r.ucr_fee, 0);
+      const weighted = usable.reduce((a, r) => a + (r.ucr_fee === 0 ? 0 : r.ucr_fee * r[c.key]), 0);
+      aggregate.weightedAvg[c.key] = {
+        covered: usable.length, expected: expectedOffices, complete,
+        value: complete && weight > 0 ? weighted / weight : null,
+      };
+    } else {
+      aggregate.weightedAvg[c.key] = {
+        ...total,
+        value: total.complete ? total.value / expectedOffices : null,
+      };
+    }
+  });
+
+  const formatAggregate = (c, agg) => {
+    if (agg?.complete && isNum(agg?.value)) return c?.fmt ? c?.fmt(agg.value) : fmtNum(agg.value);
+    if (agg?.complete) return '—'; // every office reported, but the ratio has no denominator
+    return fmtCoverage(agg);
+  };
+
   // Sort
   if (sortKey) {
     displayRows = [...displayRows]?.sort((a, b) => {
@@ -253,6 +274,8 @@ const OfficesTab = ({ dateRange, officeIds, offices }) => {
   };
 
   const getCellColor = (col, val, officeId) => {
+    // An unavailable value is not ranked: no tier colour behind a dash.
+    if (val === null || val === undefined || !isFinite(val)) return '';
     if (subTab === 'diff_last_year' || subTab === 'pct_diff_last_year') {
       return getDiffColor(val);
     }
@@ -434,13 +457,15 @@ const OfficesTab = ({ dateRange, officeIds, offices }) => {
             {!loading && displayRows?.length > 0 && (subTab === 'default' || subTab === 'last_year') && (
               <tr className="border-t-2 border-border bg-gray-100 font-semibold">
                 <td className="px-3 py-3 text-foreground text-sm">Weighted Avg</td>
-                {numericCols?.map((c) => (
-                  <td key={c?.key} className="px-3 py-3 text-right text-foreground text-sm">
-                    {weightedAvg?.[c?.key] !== null && isFinite(weightedAvg?.[c?.key])
-                      ? (c?.fmt ? c?.fmt(weightedAvg?.[c?.key]) : fmtNum(weightedAvg?.[c?.key]))
-                      : '—'}
-                  </td>
-                ))}
+                {numericCols?.map((c) => {
+                  const agg = aggregate.weightedAvg?.[c?.key];
+                  return (
+                    <td key={c?.key} data-aggregate="weighted-avg" data-complete={agg?.complete ? 'true' : 'false'}
+                      className={`px-3 py-3 text-right text-sm ${agg?.complete ? 'text-foreground' : 'text-amber-800 text-xs font-normal'}`}>
+                      {formatAggregate(c, agg)}
+                    </td>
+                  );
+                })}
                 <td />
               </tr>
             )}
@@ -449,15 +474,17 @@ const OfficesTab = ({ dateRange, officeIds, offices }) => {
               <tr className="border-t border-border bg-slate-200 font-bold">
                 <td className="px-3 py-3 text-foreground">Total</td>
                 {numericCols?.map((c) => {
-                  const vals = displayRows?.map((r) => r?.[c?.key])?.filter((v) => v !== null && isFinite(v));
-                  const sum = vals?.length > 0 ? vals?.reduce((a, b) => a + b, 0) : null;
+                  const notSummable = c?.key?.includes('pct') || subTab === 'pct_diff_last_year';
+                  const agg = aggregate.total?.[c?.key];
+                  const complete = notSummable || agg?.complete;
                   return (
-                    <td key={c?.key} className="px-3 py-3 text-right text-foreground">
-                      {c?.key?.includes('pct') || subTab === 'pct_diff_last_year'
+                    <td key={c?.key} data-aggregate="total" data-complete={complete ? 'true' : 'false'}
+                      className={`px-3 py-3 text-right ${complete ? 'text-foreground' : 'text-amber-800 text-xs font-normal'}`}>
+                      {notSummable
                         ? '—'
-                        : sum !== null
-                          ? (c?.fmt ? c?.fmt(sum) : fmtNum(sum))
-                          : '—'}
+                        : subTab === 'diff_last_year' && agg?.complete
+                          ? formatCellValue(c, agg.value)
+                          : formatAggregate(c, agg)}
                     </td>
                   );
                 })}

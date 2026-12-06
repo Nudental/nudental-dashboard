@@ -1,0 +1,293 @@
+--- /dev/null
++++ b/recovered-frontend/src/config/ownerRegister.js
+@@ -0,0 +1,47 @@
++import React from 'react';
++import {supabase} from '../lib/supabase';
++const ownerRegisterDigest = '6ebbe1703c67dd73e44c8f0ac0964ad5303ef2e475d9192d3f6fb34c83df159e';
++
++const __nuNyReportDigest = 'aa2cc50ea016d74447d31de89b7d598bd1291aa962a39613f179617d0ea91654';
++
++async function ownerSubjectMatches(id, expected = ownerRegisterDigest) {
++  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return false;
++  try {
++    const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(id.toLowerCase()));
++    return Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('') === expected;
++  } catch { return false; }
++}
++
++function useOwnerRegisterProfile(profile, user, blocked) {
++  const [approval, setApproval] = React.useState(null);
++  const role = profile?.role;
++  const subject = !blocked && profile?.is_active === true && profile?.is_approved === true
++    && profile.status === 'Active' && (role === 'super_admin' || role === 'regional_manager') && profile.id === user?.id ? user.id : null;
++  React.useEffect(() => {
++    if (!subject) { setApproval(null); return; }
++    let current = true, generation = 0, timer;
++    const observe = session => {
++      const version = ++generation;
++      clearTimeout(timer);
++      setApproval(null);
++      const expiry = Number(session?.expires_at) * 1000;
++      if (session?.user?.id !== subject || !Number.isFinite(expiry) || expiry <= Date.now()) return;
++      ownerSubjectMatches(subject,role === 'super_admin' ? ownerRegisterDigest : __nuNyReportDigest).then(matches => {
++        if (!current || version !== generation || !matches || expiry <= Date.now()) return;
++        setApproval({subject, role, expiry});
++        timer = setTimeout(() => { if (current && generation === version) setApproval(null); }, Math.min(expiry - Date.now(), 2147483647));
++      });
++    };
++    const sub = supabase.auth.onAuthStateChange((_event,session) => { if (current) observe(session); });
++    supabase.auth.getSession().then(({data,error}) => {
++      if (current && generation === 0) observe(error ? null : data?.session);
++    }, () => { if (current && generation === 0) observe(null); });
++    return () => { current = false; clearTimeout(timer); sub.data.subscription.unsubscribe(); };
++  }, [subject, role]);
++  const allowed = Boolean(subject && subject === approval?.subject && role === approval.role && approval.expiry > Date.now());
++  return React.useMemo(() => profile ? {...profile, __nuRegisterOwner: allowed && role === 'super_admin', __nuCanReadRefundTotals: allowed} : profile, [profile, allowed, role]);
++}
++
++function canReadRawRegisters(p) { return p?.__nuRegisterOwner === true; }
++
++export { useOwnerRegisterProfile, canReadRawRegisters, ownerSubjectMatches };
+--- a/recovered-frontend/src/contexts/AuthContext.jsx
++++ b/recovered-frontend/src/contexts/AuthContext.jsx
+@@ -1,2 +1,3 @@
++import {useOwnerRegisterProfile} from '../config/ownerRegister';
+ import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+ import { supabase } from '../lib/supabase';
+@@ -333,7 +334,8 @@
+   }, [])
+ 
++  const registerProfile = useOwnerRegisterProfile(userProfile,user,loading || profileLoading || profileGateStatus !== "ok");
+   const value = {
+     user,
+-    userProfile,
++    userProfile: registerProfile,
+     loading,
+     profileLoading,
+--- a/recovered-frontend/src/lib/dashboardFetch.js
++++ b/recovered-frontend/src/lib/dashboardFetch.js
+@@ -1,2 +1,3 @@
++import {ownerSubjectMatches} from '../config/ownerRegister';
+ import { supabase } from './supabase';
+ import { DASHBOARD_API_ORIGIN } from '../config/dashboardEnvironment';
+@@ -16,4 +17,9 @@
+   const token = data?.session?.access_token;
+   if (error || !token) throw new Error('Sign in to access the Dashboard API');
++  const path = url.pathname.replace(/\/+$/, '');
++  const raw = path !== '/v2/adjustments/summary' && ['/v2/rcm/collection-refunds','/v2/rcm/adjustments-review','/v2/adjustments','/v2/ledger/adjustments','/v2/write-offs'].some(root => path === root || path.startsWith(root + '/'));
++  if (raw && (!(await ownerSubjectMatches(data?.session?.user?.id)) || !(data.session.expires_at * 1000 > Date.now()))) {
++    throw new Error('Financial register access restricted.');
++  }
+   const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+   headers.set('Authorization', `Bearer ${token}`);
+--- a/recovered-frontend/src/config/navConfig.js
++++ b/recovered-frontend/src/config/navConfig.js
+@@ -1,2 +1,3 @@
++import {canReadRawRegisters} from './ownerRegister';
+ /**
+  * NuDashboard Navigation Configuration
+@@ -538,4 +539,5 @@
+  */
+ export function isNavItemVisible(item, userProfile, hasPermission) {
++  if (item?.id === "transaction-audit") return canReadRawRegisters(userProfile);
+   // Preserve the already-published private communications access exactly.
+   if (['office-texts', 'internal-campaigns'].includes(item?.id)) {
+--- a/recovered-frontend/src/pages/transaction-audit/index.jsx
++++ b/recovered-frontend/src/pages/transaction-audit/index.jsx
+@@ -1,2 +1,3 @@
++import {canReadRawRegisters} from '../../config/ownerRegister';
+ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+ import { readCompleteAuditEntries, getAuditYearRange } from '../../services/auditReadService';
+@@ -795,3 +796,7 @@
+ );
+ 
+-export default TransactionAudit;
++export default function TransactionAuditEntry() {
++  const {userProfile,loading} = useAuth();
++  if (loading) return null;
++  return canReadRawRegisters(userProfile) ? <TransactionAudit/> : <p role="alert">Financial register access restricted.</p>;
++}
+--- a/recovered-frontend/src/pages/rcm/index.jsx
++++ b/recovered-frontend/src/pages/rcm/index.jsx
+@@ -1,2 +1,3 @@
++import {canReadRawRegisters} from '../../config/ownerRegister';
+ import React, { useState, useEffect, useMemo } from 'react';
+ import Icon from '../../components/AppIcon';
+@@ -80,4 +81,6 @@
+ 
+   const isSuperAdmin = userProfile?.role === 'super_admin';
++  const isOwner = canReadRawRegisters(userProfile);
++  const requestedTab = new URLSearchParams(window.location.search).get('tab');
+ 
+   // Page-level access: super_admin always allowed; otherwise require finance.rcm.view OR any tab permission
+@@ -90,9 +93,8 @@
+   // Compute allowed tabs
+   const allowedRcmTabs = useMemo(() => {
+-    if (isSuperAdmin) return RCM_TABS;
+-    return RCM_TABS?.filter(tab => hasPermission(TAB_PERMISSION_MAP?.[tab?.id]));
+-  }, [isSuperAdmin, hasPermission, permLoading]);
+-
+-  const [activeTab, setActiveTab] = useState('claims');
++    return RCM_TABS.filter(tab => ['refund','adjustment'].includes(tab.id) ? isOwner : isSuperAdmin || hasPermission(TAB_PERMISSION_MAP[tab.id]));
++  }, [isOwner,isSuperAdmin,hasPermission,permLoading]);
++
++  const [activeTab, setActiveTab] = useState(['refund','adjustment'].includes(requestedTab) ? requestedTab : 'claims');
+   const [datePreset, setDatePreset] = useState('last_month');
+   const [customStart, setCustomStart] = useState('');
+@@ -141,4 +143,7 @@
+   const handleRefresh = () => setRefreshKey(k => k + 1);
+ 
++  if (userProfile && !authLoading && !permLoading && ['refund','adjustment'].includes(requestedTab) && !isOwner) {
++    return <p role="alert">Financial register access restricted.</p>;
++  }
+   if (authLoading || permLoading) {
+     return (
+@@ -338,5 +343,5 @@
+             />
+           )}
+-          {activeTab === 'adjustment' && (isSuperAdmin || hasPermission(TAB_PERMISSION_MAP?.adjustment)) && (
++          {activeTab === 'adjustment' && isOwner && (
+             <AdjustmentTab
+               dateRange={dateRange}
+@@ -363,5 +368,5 @@
+             />
+           )}
+-          {activeTab === 'refund' && (isSuperAdmin || hasPermission(TAB_PERMISSION_MAP?.refund)) && (
++          {activeTab === 'refund' && isOwner && (
+             <CollectionRefundTab
+               dateRange={dateRange}
+--- a/recovered-frontend/src/pages/rcm/components/RcmDashboardTab.jsx
++++ b/recovered-frontend/src/pages/rcm/components/RcmDashboardTab.jsx
+@@ -1,2 +1,4 @@
++import {useAuth} from '../../../contexts/AuthContext';
++import {canReadRawRegisters} from '../../../config/ownerRegister';
+ /**
+  * RcmDashboardTab.jsx
+@@ -46,5 +48,5 @@
+   fetchGuarantorReconciliation,
+   fetchPosCollections,
+-  fetchCollectionRefunds,
++  fetchRcmRefundTotals,
+   fetchDashboardDailyComparison,
+   fetchDashboardEassistStatus,
+@@ -906,4 +908,7 @@
+ 
+ const CollectionsSection = ({ dateRange, officeId, refreshKey, onPosTabLink, onRefundTabLink, onDailyTabLink, enabled, showFieldAudit }) => {
++  const registerProfile = useAuth().userProfile;
++  const canReadRefunds = canReadRawRegisters(registerProfile);
++  const canReadRefundTotals = registerProfile?.__nuCanReadRefundTotals === true;
+   const [posData, setPosData] = useState(null);
+   const [posLoading, setPosLoading] = useState(true);
+@@ -946,10 +951,9 @@
+     try {
+       const result = await withTimeout(
+-        fetchCollectionRefunds({
++        fetchRcmRefundTotals({
+           start: dateRange?.start,
+           end: dateRange?.end,
+           officeId: officeId || null,
+-          page: 1,
+-          pageSize: 1,
++
+         }),
+         30000,
+@@ -988,8 +992,8 @@
+     if (enabled) {
+       loadPos();
+-      loadRefunds();
++      if (canReadRefundTotals) loadRefunds();
+       loadDaily();
+     }
+-  }, [enabled, loadPos, loadRefunds, loadDaily]);
++  }, [enabled, loadPos, loadRefunds, loadDaily, canReadRefundTotals]);
+ 
+   // ── V468: POS Collections — broadened field mapping ───────────────────────
+@@ -1224,5 +1228,5 @@
+     <div className="bg-card rounded-xl border border-border p-5">
+       <SectionHeader
+-        title="Collections / Refunds / Operational Trend"
++        title={canReadRefundTotals ? "Collections / Refunds / Operational Trend" : "Collections / Operational Trend"}
+         sourceNote={null}
+         onTabLink={null}
+@@ -1284,5 +1288,5 @@
+ 
+         {/* Refunds */}
+-        {!enabled || refundLoading ? (
++        {!canReadRefundTotals ? null : !enabled || refundLoading ? (
+           <><SkeletonCard /><SkeletonCard /></>
+         ) : refundError ? (
+@@ -1299,5 +1303,5 @@
+                 <span>
+                   Dentrix adjustment ledger
+-                  {onRefundTabLink && (
++                  {canReadRefunds && onRefundTabLink && (
+                     <button onClick={onRefundTabLink} className="ml-1 text-primary hover:underline">→ View tab</button>
+                   )}
+@@ -1306,5 +1310,5 @@
+               color="bg-red-500"
+               warning={refTotal === null ? 'Refund total field not present in response — backend gap' : undefined}
+-              auditPanel={
++              auditPanel={canReadRefunds &&
+                 <FieldAuditPanel
+                   label="refund total"
+@@ -1322,5 +1326,5 @@
+               color="bg-rose-400"
+               warning={refPatient === null ? 'Patient refund field not present in response — backend gap' : undefined}
+-              auditPanel={
++              auditPanel={canReadRefunds &&
+                 <FieldAuditPanel
+                   label="patient refunds"
+@@ -1969,4 +1973,11 @@
+  *   Official A/R Snapshot, True Patient Balances
+  */
++function ScopedCollectionsSection(props) {
++  const {user,userProfile,loading,profileLoading,profileGateStatus}=useAuth();
++  if (loading || profileLoading || profileGateStatus !== 'ok' || !user?.id || user.id !== userProfile?.id) return null;
++  const key = [user.id,userProfile.role,props.officeId || '',props.dateRange?.start || '',props.dateRange?.end || ''].join('|');
++  return <CollectionsSection key={key} {...props} />;
++}
++
+ const RcmDashboardTab = ({ dateRange, officeId, refreshKey, offices, onTabChange }) => {
+   const officeLabel = officeId
+@@ -2073,5 +2084,5 @@
+ 
+       {/* Section 5 — Collections / Refunds / Operational Trend (Phase 1) */}
+-      <CollectionsSection
++      <ScopedCollectionsSection
+         dateRange={dateRange}
+         officeId={officeId}
+--- a/recovered-frontend/src/services/ascendApi.js
++++ b/recovered-frontend/src/services/ascendApi.js
+@@ -355,4 +355,5 @@
+    *     by_office: [], metadata: { ... }, _source }
+    */
++  getRefundTotals: query => safeFetch(API_BASE + '/rcm/refund-totals?' + query),
+   getArAgingOfficial: (officeId) => {
+     const base = `${API_BASE}/rcm/ar-aging-official`;
+--- a/recovered-frontend/src/services/rcmService.js
++++ b/recovered-frontend/src/services/rcmService.js
+@@ -2054,9 +2054,4 @@
+ 
+     // V468 AUDIT: Log raw response shape
+-    console.info('[V468 AUDIT] /v2/rcm/collection-refunds raw top-level keys:', envelope ? Object.keys(envelope) : 'null/undefined');
+-    if (envelope?.summary) console.info('[V468 AUDIT] collection-refunds raw.summary keys:', Object.keys(envelope?.summary), 'values:', JSON.stringify(envelope?.summary));
+-    if (envelope?.metadata) console.info('[V468 AUDIT] collection-refunds raw.metadata keys:', Object.keys(envelope?.metadata));
+-    if (Array.isArray(envelope?.data) && envelope?.data?.length > 0) console.info('[V468 AUDIT] collection-refunds raw.data[0] keys:', Object.keys(envelope?.data?.[0]));
+-    console.info('[V468 AUDIT] collection-refunds full raw (truncated):', JSON.stringify(envelope)?.slice(0, 3000));
+ 
+     // Normalize data rows
+@@ -2966,2 +2961,14 @@
+   }
+ };
++
++export async function fetchRcmRefundTotals({start,end,officeId}) {
++  const query = new URLSearchParams({startDate:start, endDate:end});
++  if (officeId) query.set('officeId',officeId);
++  const result = await ascendApi.getRefundTotals(query);
++  const values = result?.summary;
++  if (Object.keys(result || {}).length !== 1 || !values || Object.keys(values).length !== 2 ||
++      !Number.isFinite(values.total_refund_amount) || !Number.isFinite(values.patient_refund_amount)) {
++    throw new Error('Refund totals unavailable');
++  }
++  return {summary:{total_refund_amount:values.total_refund_amount, patient_refund_amount:values.patient_refund_amount}};
++}

@@ -243,7 +243,7 @@ export const frontDeskInventoryService = {
 
       const supabaseUrl = import.meta.env?.VITE_SUPABASE_URL;
       const { data: { session } } = await supabase?.auth?.getSession();
-      const appUrl = 'https://nudentalr1699.builtwithrocket.new';
+      const appUrl = 'https://nudashboard.com';
 
       const subject = isBulk
         ? `🚨 Front Desk Urgent Request — ${officeLocation} — ${bulkItems?.length} Critical Items`

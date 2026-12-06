@@ -1,3 +1,4 @@
+import { businessDate } from '../utils/businessDate';
 import { supabase } from '../lib/supabase';
 
 const FRONT_DESK_ITEMS = [
@@ -28,7 +29,7 @@ const BACK_OFFICE_ITEMS = [
 export const huddleService = {
   // Get or create today's huddle for an office
   async getOrCreateTodayHuddle(officeId, userId) {
-    const today = new Date()?.toISOString()?.split('T')?.[0];
+    const today = businessDate();
     return this.getOrCreateHuddleForDate(officeId, userId, today);
   },
 
@@ -153,20 +154,6 @@ export const huddleService = {
       diff_summary: 'Status changed to submitted — pending admin review',
     });
 
-    // Log to notification_events so admins/regional managers see it in their notification center
-    try {
-      await supabase?.from('notification_events')?.insert({
-        event_type: 'huddle_submitted',
-        reference_id: huddleId,
-        reference_table: 'huddles',
-        triggered_by: userId,
-        payload: { huddle_id: huddleId, status: 'submitted' },
-      });
-    } catch (notifErr) {
-      // Non-blocking — submission still succeeds even if notification fails
-      console.warn('[huddleService.submitHuddle] notification_events insert failed:', notifErr?.message);
-    }
-
     // Send email notification to admins and regional managers via Resend
     try {
       const SUPABASE_URL = import.meta.env?.VITE_SUPABASE_URL;
@@ -181,7 +168,7 @@ export const huddleService = {
 
       const officeName = data?.offices?.name || 'Unknown Office';
       const huddleDate = data?.huddle_date
-        ? new Date(data.huddle_date)?.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+        ? new Date(data.huddle_date + 'T12:00:00Z')?.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
         : 'N/A';
       const dueDate = new Date(new Date().getTime() + 24 * 60 * 60 * 1000)?.toLocaleDateString('en-US', {
         weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',

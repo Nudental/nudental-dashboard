@@ -1,0 +1,64 @@
+import fs from 'node:fs/promises';import path from 'node:path';import crypto from 'node:crypto';import http from 'node:http';import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+const localPlaywright = process.env.NU_OWNER_PLAYWRIGHT || path.join(process.env.USERPROFILE || '', 'Documents/Claude handoff/Nu Dental/Dashboard audit/node_modules/playwright-core/index.mjs');
+const {chromium}=await import(pathToFileURL(localPlaywright).href);
+const pkg=JSON.parse(await fs.readFile('pages-graph.json','utf8'));const root=path.join(process.env.NU_PRIVATE_OUTPUT || path.join(process.env.LOCALAPPDATA,'NuDashboard-switch-candidate'),pkg.candidate_dirname);const owner='10000000-0000-4000-8000-000000000001',other='10000000-0000-4000-8000-000000000002',nySubject='10000000-0000-4000-8000-000000000003';
+const pin='6ebbe1703c67dd73e44c8f0ac0964ad5303ef2e475d9192d3f6fb34c83df159e',synthetic=crypto.createHash('sha256').update(owner).digest('hex');const app=http.createServer(async(req,res)=>{try{let url=new URL(req.url,'http://localhost').pathname;let name=url.startsWith('/assets/')||url.startsWith('/vendor/')?url.slice(1):'index.html';assert(!name.includes('..'));let bytes=await fs.readFile(path.join(root,name));if(name===pkg.entry){assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),pkg.entry_sha256);bytes=Buffer.from(bytes.toString().replace(pin,synthetic).replace('aa2cc50ea016d74447d31de89b7d598bd1291aa962a39613f179617d0ea91654',crypto.createHash('sha256').update(nySubject).digest('hex'))+'\n;window.__fixtureAuth=Q.auth;');}res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});res.end(bytes);}catch{res.writeHead(404).end();}});
+await new Promise(r=>app.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+app.address().port;const browser=await chromium.launch({executablePath:process.env.NU_OWNER_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});const cases=[];const verbose=process.argv.includes('--first');
+function auth(id){const now=Math.floor(Date.now()/1000),payload={sub:id,role:'authenticated',aud:'authenticated',exp:now+7200,iat:now};const user={id,aud:'authenticated',role:'authenticated',email:'synthetic@example.invalid',app_metadata:{provider:'email',providers:['email']},user_metadata:{},identities:[],created_at:'2025-01-01T00:00:00Z'};return {access_token:Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url')+'.'+Buffer.from(JSON.stringify(payload)).toString('base64url')+'.syntheticlocal',token_type:'bearer',expires_in:7200,expires_at:now+7200,refresh_token:'test-only',user};}
+const roles={owner:'super_admin',second:'super_admin',ny:'regional_manager',regional:'regional_manager',nebraska:'staff',manager:'office_manager',admin:'admin',maia:'regional_clinical_manager'};
+async function run(key){const id=key==='owner'?owner:key==='ny'?nySubject:other;const session=auth(id);const profile={id,role:roles[key],email:session.user.email,full_name:'Synthetic '+key,is_active:true,is_approved:true,status:'Active',must_change_password:false,office_id:'20000000-0000-4000-8000-000000000001'};const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:900}});let liveSession=session;const evaluated=[];const seen=[],logs=[],err=[],routes=[],cards=[];
+await ctx.routeWebSocket('**/*',w=>w.close());await ctx.addInitScript(({origin,s})=>{if(location.origin===origin&&!localStorage.getItem('sb-siwtadgdqtvxoztnxzhx-auth-token'))localStorage.setItem('sb-siwtadgdqtvxoztnxzhx-auth-token',JSON.stringify(s));},{origin,s:session});
+await ctx.route('**/*',async rt=>{const req=rt.request(),u=new URL(req.url());if(u.origin===origin)return rt.continue();const ok=(body,status=200)=>rt.fulfill({status,json:body,headers:{'access-control-allow-origin':origin,'access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,HEAD,OPTIONS','access-control-allow-credentials':'true'}});
+if(req.method()==='OPTIONS')return ok({});routes.push([u.hostname,u.pathname]);
+if(u.hostname==='siwtadgdqtvxoztnxzhx.supabase.co'){
+ if(u.pathname==='/auth/v1/user')return ok(liveSession.user);
+ if(u.pathname==='/auth/v1/logout')return ok({});
+ if(u.pathname==='/rest/v1/user_profiles'&&u.searchParams.get('id')==='eq.'+id){evaluated.push(id);return ok(profile);}
+ if(u.pathname==='/rest/v1/user_profiles'&&[other,nySubject].some(x=>u.searchParams.get('id')==='eq.'+x)){const value=u.searchParams.get('id').slice(3);evaluated.push(value);return ok({...profile,id:value,role:value===nySubject?'regional_manager':'super_admin',full_name:value===nySubject?'Synthetic named regional':'Synthetic second'});}
+ if(u.pathname==='/rest/v1/role_permissions')return ok(['finance.rcm.view','finance.rcm.adjustment.view','finance.rcm.refund.view','finance.rcm.dashboard.view','finance.audit.view'].map(permission=>({permission,enabled:true})));
+ if(u.pathname==='/rest/v1/offices')return ok([{id:profile.office_id,name:'Synthetic Office',is_active:true}]);return ok(req.headers().accept?.includes('object')?null:[]);}
+if(u.hostname==='api.nudashboard.com'){
+ if(u.pathname==='/v2/rcm/refund-totals'){cards.push({signed:req.headers().authorization==='Bearer '+liveSession.access_token});return ok({summary:{total_refund_amount:417,patient_refund_amount:183}});}
+ if(/check-trusted-device/.test(u.pathname))return ok({trusted:true});if(['/v2/rcm/collection-refunds','/v2/rcm/adjustments-review'].includes(u.pathname)){seen.push({path:u.pathname,signed:req.headers().authorization==='Bearer '+liveSession.access_token});return ok({summary:{},data:[{id:'synthetic-register-row',refund_type:'Synthetic refund category',refund_type_label:'Synthetic refund category',adjustment_category_label:'Synthetic adjustment category',amount:2,signed_amount:2,office:'Synthetic Office'}],metadata:{},pagination:{total:1}});}return ok({data:[],summary:{},rows:[]});}
+return rt.abort();});
+const p=await ctx.newPage();p.setDefaultTimeout(9500);p.on('pageerror',e=>err.push(e.name));p.on('console',m=>{if(m.text().includes('collection-refunds raw')||m.text().includes('collection-refunds full raw'))logs.push('raw-register-console');});
+let stage='init';try{for(const [tab,label]of [['refund','Collection Refund'],['adjustment','Adjustment']]){stage=tab;await p.goto(origin+'/rcm?tab='+tab);if(key==='owner'){await p.waitForFunction(()=>document.querySelector('main')&&document.body.innerText.includes('Revenue Cycle Management'));await p.getByRole('button',{name:label,exact:true}).first().waitFor();for(let i=0;i<60&&!seen.some(x=>x.path.endsWith(tab==='refund'?'collection-refunds':'adjustments-review'));i++)await p.waitForTimeout(80);assert(seen.some(x=>x.signed&&x.path.endsWith(tab==='refund'?'collection-refunds':'adjustments-review')));if(tab==='refund')await p.getByText('Synthetic refund category',{exact:true}).first().waitFor();}
+ else{await p.getByText('Financial register access restricted.',{exact:true}).first().waitFor();assert.equal(seen.length,0);}cases.push({key,stage,pass:true});}
+stage='signed-rcm-refund-cards';const rawBefore=seen.length;const cardsBefore=cards.length;await p.goto(origin+'/rcm');await p.getByRole('button',{name:'Dashboard',exact:true}).click();
+if(key==='owner'||key==='ny'){
+ await p.getByText('Total Refunds',{exact:true}).first().waitFor();await p.getByText(/^\$417(?:\.00)?$/).first().waitFor();await p.getByText(/^\$183(?:\.00)?$/).first().waitFor();if(key==='ny')assert.equal(await p.getByText('Dentrix adjustment ledger',{exact:true}).locator('button').count(),0);assert(cards.slice(cardsBefore).some(x=>x.signed));
+}else{
+ await p.getByText('Collections / Operational Trend',{exact:true}).first().waitFor();await p.waitForTimeout(650);
+ assert.equal(await p.getByText('Total Refunds',{exact:true}).count(),0);assert.equal(await p.getByText('Patient Refunds',{exact:true}).count(),0);assert.equal(cards.length,cardsBefore);}
+ assert.equal(seen.length,rawBefore);cases.push({key,stage,pass:true});
+stage='transaction-audit';await p.goto(origin+'/transaction-audit');if(key==='owner')await p.getByRole('heading',{name:'Daily Entries Sync Audit',exact:true}).waitFor();else await p.getByText('Financial register access restricted.',{exact:true}).first().waitFor();cases.push({key,stage,pass:true});
+if(key==='owner'){
+ const heading=p.getByRole('heading',{name:'Daily Entries Sync Audit',exact:true});
+ stage='session-expiry';await p.evaluate(s=>{void window.__fixtureAuth._notifyAllSubscribers('TOKEN_REFRESHED',{...s,expires_at:Math.floor(Date.now()/1000)+3});},session);await heading.waitFor({state:'hidden'});cases.push({key,stage,pass:true});
+ await p.goto(origin+'/rcm?tab=refund');await p.getByText('Synthetic refund category',{exact:true}).first().waitFor();
+ stage='second-tab-before-switch';const companion=await ctx.newPage();await companion.goto(origin+'/rcm?tab=refund');await companion.getByText('Synthetic refund category',{exact:true}).first().waitFor();
+ cases.push({key,stage,pass:true});
+ stage='account-switch';const before=seen.length;liveSession=auth(other);await p.evaluate(async s=>{const {error}=await window.__fixtureAuth.setSession({access_token:s.access_token,refresh_token:s.refresh_token});if(error)throw Error('Synthetic SDK account switch failed');},liveSession);
+ await p.getByText('Synthetic refund category',{exact:true}).first().waitFor({state:'hidden'});await p.getByText('Financial register access restricted.',{exact:true}).first().waitFor();assert.equal(before,seen.length);assert(evaluated.includes(other));cases.push({key,stage,pass:true});
+ stage='real-sdk-cross-tab-identity-change';await companion.getByText('Financial register access restricted.',{exact:true}).first().waitFor();
+ assert.equal(await companion.getByText('Synthetic refund category',{exact:true}).count(),0);assert.equal(before,seen.length);await companion.close();cases.push({key,stage,pass:true});
+ stage='second-to-Ny-same-browser';liveSession=auth(nySubject);
+ await p.evaluate(async s=>{const {error}=await window.__fixtureAuth.setSession({access_token:s.access_token,refresh_token:s.refresh_token});if(error)throw Error('Synthetic SDK switch failed');},liveSession);
+ await p.waitForFunction(()=>document.body.innerText.includes('Financial register access restricted.'));
+ await p.waitForTimeout(250);assert(evaluated.includes(nySubject));assert.equal(before,seen.length);
+ await p.evaluate(()=>{history.pushState({},'','/rcm?tab=dashboard');dispatchEvent(new PopStateEvent('popstate'));});
+ await p.getByRole('button',{name:'Dashboard',exact:true}).first().click();
+ await p.getByText(/^\$417(?:\.00)?$/).first().waitFor();assert(cards.at(-1)?.signed);assert.equal(before,seen.length);
+ cases.push({key,stage,pass:true});
+ stage='Ny-to-owner-same-browser';liveSession=session;
+ await p.evaluate(async s=>{const {error}=await window.__fixtureAuth.setSession({access_token:s.access_token,refresh_token:s.refresh_token});if(error)throw Error('Synthetic SDK return failed');},liveSession);
+ await p.getByRole('button',{name:'Collection Refund',exact:true}).first().click();
+ await p.getByText('Synthetic refund category',{exact:true}).first().waitFor();
+ assert(seen.length>before);cases.push({key,stage,pass:true});
+ liveSession=session;await p.goto(origin+'/transaction-audit');await heading.waitFor();stage='session-signout';await p.evaluate(()=>window.__fixtureAuth.signOut({scope:'local'}));await heading.waitFor({state:'hidden'});cases.push({key,stage,pass:true});}
+assert.equal(logs.length,0);}
+catch(e){const txt=await p.locator('body').innerText().catch(()=> '');cases.push({key,stage,pass:false,error:e.message.split('\n')[0],markers:['Sign In','Login','Revenue Cycle Management','Financial register access restricted','Access Denied','Verify','Checking','Loading'].filter(x=>txt.includes(x)),route:new URL(p.url()).pathname,requests:[...new Set(routes.map(x=>x.join('/')))].slice(0,15),errors:err.slice(0,6)});}
+finally{await ctx.close();}}
+try{for(const group of verbose?[['owner'],['second']]:[['owner','second'],['ny','nebraska'],['manager','admin','maia','regional']])await Promise.all(group.map(run));}finally{await browser.close();await new Promise(r=>app.close(r));await fs.writeFile('browser-full-app.json',JSON.stringify({entry_digest:pkg.entry_sha256,production_network:false,fixtures:'two test-only owner and reviewer digests substituted, mocked auth and data',cases},null,2));}
+const failed=cases.filter(x=>!x.pass);console.log(cases.length,'browser cases;',failed.length,'failed',JSON.stringify(failed));if(failed.length)process.exitCode=1;

@@ -1,8 +1,23 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'../recovered-frontend'),runtime=process.env.NDASH_PARSER_ROOT||root;
 const parser=require(path.join(runtime,'node_modules/@babel/parser'));
-const source=fs.readFileSync(path.join(root,'src/config/navConfig.js'),'utf8');
-const config=vm.runInNewContext(source.replace(/^export /gm,'')+'\n({NAV_GROUPS,isNavItemVisible});');
+const esbuild = require(path.join(runtime, 'node_modules/esbuild'));
+const compiled = esbuild.buildSync({
+  entryPoints: [path.join(root, 'src/config/navConfig.js')],
+  bundle: true, format: 'cjs', platform: 'node', write: false,
+  // The owner register initializes auth. The communications and clinical
+  // navigation rules themselves are pure and run with the synthetic profile.
+  external: ['./ownerRegister'],
+}).outputFiles[0].text;
+const isolated = {
+  module: {exports: {}},
+  require(name) {
+    if (name === './ownerRegister') return {};
+    throw new Error('Unexpected navigation dependency ' + name);
+  },
+};
+vm.runInNewContext(compiled, isolated);
+const config = isolated.module.exports;
 const item=config.NAV_GROUPS.flatMap(g=>g.children).find(i=>i.route==='/front-desk-approvals');
 const permissions=require('../phase6-hardening/production-permissions.json');
 for(const role of permissions.roles)test('Front Desk approval navigation follows actual production role '+role,()=>{

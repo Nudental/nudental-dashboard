@@ -1,3 +1,4 @@
+import RegionalFinancialAnalytics from './RegionalFinancialAnalytics';
 import React, { useState, useEffect, useMemo } from 'react';
 import Breadcrumb from '../../components/layout/Breadcrumb';
 import FilterPanel from './components/FilterPanel';
@@ -24,7 +25,7 @@ import { useNavigate } from 'react-router-dom';
 import { useOffice } from '../../contexts/OfficeContext';
 import YearComparisonPanel from '../../components/YearComparisonPanel';
 import { ascendApi } from '../../services/ascendApi';
-import { fetchFinancialReportForOffices } from '../../services/dentrixNormalizedService';
+import { fetchFinancialReportForOffices, resolveFinancialOfficeScope, locationListParam, financialAmount } from '../../services/dentrixNormalizedService';
 import { monthLabel } from '../../services/kpiService';
 import { getLocationIdByOfficeId } from '../../constants/offices';
 import { AccessDenied } from '../../hooks/useRbacGuard';
@@ -45,7 +46,34 @@ export const getFinancialTrendPeriods = (endDate) => {
   });
 };
 
+const FinancialAnalyticsLoading = () => (
+  <div className="min-h-screen bg-background flex items-center justify-center">
+    <div className="flex flex-col items-center gap-3">
+      <svg className="animate-spin h-8 w-8 text-primary" fill="none" viewBox="0 0 24 24">
+        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+      </svg>
+      <p className="text-sm text-muted-foreground">Loading Financial Analytics…</p>
+    </div>
+  </div>
+);
+
+export const canViewFinancialAnalytics = (userProfile, hasPermission) =>
+  userProfile?.role === 'super_admin' || hasPermission('analytics:financial_view') || hasPermission('finance.finance.view');
+
+// Page gate: the analytics content (and every request it makes) mounts only
+// after permissions have loaded and only for an account allowed to see it.
 const FinancialAnalytics = () => {
+  const { userProfile } = useAuth();
+  const permissions = useRolePermissions();
+  if (permissions.loading) return <FinancialAnalyticsLoading />;
+  if (!canViewFinancialAnalytics(userProfile, permissions.hasPermission)) {
+    return <AccessDenied message="Financial Analytics is restricted. Contact your administrator to request access." />;
+  }
+  return <FinancialAnalyticsContent permissions={permissions} />;
+};
+
+const FinancialAnalyticsContent = ({ permissions }) => {
   // ── Staged filter state (what the user is editing in the panel) ──────────
   const [selectedOffices, setSelectedOffices] = useState(['all']);
   const [selectedProviders, setSelectedProviders] = useState(['all']);
@@ -74,7 +102,7 @@ const FinancialAnalytics = () => {
   const [activeSectionTab, setActiveSectionTab] = useState('analytics');
   const { userProfile } = useAuth();
   const navigate = useNavigate();
-  const { hasPermission, loading: permLoading, permissionsMap } = useRolePermissions();
+  const { hasPermission, loading: permLoading, permissionsMap } = permissions;
   const { selectedOfficeId, canSwitchOffice } = useOffice();
   const [goalData, setGoalData] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -86,6 +114,21 @@ const FinancialAnalytics = () => {
   const [monthlyTrendError, setMonthlyTrendError] = useState(null);
 
   const isSuperAdmin = userProfile?.role === 'super_admin';
+  // A single-office account must not request anything until its own office is
+  // applied (the first render starts from 'all' before the office sync below).
+  const officeScopePending = !canSwitchOffice
+    && !(selectedOfficeId && appliedOffices?.length === 1 && appliedOffices?.[0] === selectedOfficeId);
+  // The applied selection must be the explicit all-office state (only for
+  // accounts that may switch offices) or offices with a verified location
+  // mapping. Anything else withholds every Finance request on this page.
+  const officeScopeInvalid = !officeScopePending && (() => {
+    try {
+      return resolveFinancialOfficeScope(appliedOffices).all && !canSwitchOffice;
+    } catch {
+      return true;
+    }
+  })();
+  const officeScopeHeld = officeScopePending || officeScopeInvalid;
 
   // ── Financial Analytics section-tab permission map ──────────────────────────
   const FA_TAB_PERMISSION_MAP = {
@@ -149,8 +192,6 @@ const FinancialAnalytics = () => {
     return () => window.removeEventListener('fa:switchTab', handleSwitchTab);
   }, []);
 
-  // Page-level guard: replace navigate redirect with AccessDenied panel
-  // (handled below as inline render guard after permLoading check)
 
   // Sync office filter with user's assigned office for single-office users
   React.useEffect(() => {
@@ -169,7 +210,8 @@ const FinancialAnalytics = () => {
   React.useEffect(() => {
     let active = true;
     setGoalData(null);
-    if (!userProfile || appliedAnalysisMode !== 'trend') return () => { active = false; };
+    if (officeScopeInvalid) { setGoalData({ error: 'Production goals are unavailable for the selected office.' }); return () => { active = false; }; }
+    if (!userProfile || officeScopePending || appliedAnalysisMode !== 'trend') return () => { active = false; };
     setGoalData({ loading: true });
     const loadGoalContext = async () => {
       try {
@@ -183,7 +225,7 @@ const FinancialAnalytics = () => {
     };
     loadGoalContext();
     return () => { active = false; };
-  }, [userProfile, appliedOffices, appliedDateRange, appliedAnalysisMode]);
+  }, [userProfile, appliedOffices, appliedDateRange, appliedAnalysisMode, officeScopePending, officeScopeInvalid]);
 
 
   // Fetch last 12 months trend data from middleware API — uses APPLIED office state
@@ -194,33 +236,35 @@ const FinancialAnalytics = () => {
       setMonthlyTrendError(null);
       try {
         const months = getFinancialTrendPeriods(appliedDateRange?.end);
-        const locationId = appliedOffices?.length === 1 && appliedOffices?.[0] !== 'all'
-          ? getLocationIdByOfficeId(appliedOffices?.[0])
-          : null;
+        // The trend is 12 monthly observations or nothing: never a shorter series.
+        if (months?.length !== 12) throw new Error('Financial trend period is invalid.');
+        const amount = financialAmount;
         const results = await Promise.all(
           months?.map(({ year, month, startDate, endDate }) => {
             return Promise.all([
               fetchFinancialReportForOffices('getProduction', startDate, endDate, appliedOffices),
               fetchFinancialReportForOffices('getCollections', startDate, endDate, appliedOffices),
-              ascendApi?.getPatients(startDate, endDate, locationId)?.catch(() => null),
-            ])?.then(([prod, coll, patients]) => {
-              const total = coll?.totalCollections ?? coll?.collections;
-              if (prod?.error || coll?.error || typeof prod?.netProduction !== 'number' || !Number.isFinite(prod.netProduction)
-                || typeof total !== 'number' || !Number.isFinite(total)) {
+            ])?.then(([prod, coll]) => {
+              // Required: net production and total collections, as verified amounts.
+              const net = amount(prod?.netProduction);
+              const total = amount(coll?.totalCollections ?? coll?.collections);
+              if (prod?.error || coll?.error || net === null || total === null) {
                 throw new Error('Monthly financial data is incomplete.');
               }
               return ({
               month: monthLabel(year, month),
               startDate, endDate,
-              productionAvailable: prod?.netProduction != null && Number.isFinite(Number(prod.netProduction)),
-              // UCR / Gross Production — full billed fee before reductions
-              ucrProduction: prod?.grossProduction ?? 0,
+              productionAvailable: true,
+              // UCR / Gross Production — full billed fee before reductions.
+              // Missing source values stay null (unavailable), never 0.
+              ucrProduction: amount(prod?.grossProduction),
               // Net Production — after adjustments (primary display metric)
-              revenue: prod?.netProduction ?? 0,
-              // Production Adjustments — reductions (displayed as positive for chart)
-              adjustments: Math.abs(prod?.adjustments ?? prod?.writeOffs ?? 0),
-              collections: Math.abs(coll?.totalCollections ?? coll?.collections ?? 0),
-              newPatients: patients?.newPatients ?? 0,
+              revenue: net,
+              // Production Adjustments — the source's signed adjustments only, kept signed.
+              // Write-offs are a separate measure and never stand in for missing
+              // adjustments: missing stays null, a real 0 stays 0.
+              adjustments: amount(prod?.adjustments),
+              collections: Math.abs(total),
               });
             });
           })
@@ -234,21 +278,26 @@ const FinancialAnalytics = () => {
       }
     };
     let current = true;
+    if (officeScopePending) return () => { current = false; };
+    if (officeScopeInvalid) {
+      setMonthlyTrendData([]);
+      setMonthlyTrendLoading(false);
+      setMonthlyTrendError('Financial trend is unavailable because the selected office could not be verified.');
+      return () => { current = false; };
+    }
     loadMonthlyTrend();
     return () => { current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshKey, appliedOffices?.join(','), appliedDateRange?.end]);
+  }, [refreshKey, appliedOffices?.join(','), appliedDateRange?.end, officeScopePending, officeScopeInvalid]);
 
   // Fetch filter options for Service Categories (serviceCategories + serviceCategoryMapping)
   // Re-fetches when applied date range or applied offices change
   React.useEffect(() => {
     const loadFilterOptions = async () => {
+      if (officeScopeHeld) { setFilterOptions(null); return; }
       if (!appliedDateRange?.start || !appliedDateRange?.end) return;
       try {
-        const locationId =
-          appliedOffices?.length === 1 && appliedOffices?.[0] !== 'all'
-            ? getLocationIdByOfficeId(appliedOffices?.[0])
-            : null;
+        const locationId = locationListParam(appliedOffices);
         const opts = await ascendApi?.getFinancialFilterOptions(
           appliedDateRange?.start,
           appliedDateRange?.end,
@@ -260,7 +309,7 @@ const FinancialAnalytics = () => {
       }
     };
     loadFilterOptions();
-  }, [appliedDateRange?.start, appliedDateRange?.end, appliedOffices?.join(',')]);
+  }, [appliedDateRange?.start, appliedDateRange?.end, appliedOffices?.join(','), officeScopeHeld]);
 
   // Real-time subscriptions — daily_entries disabled (quarantined sections)
   const { isPulsing, isConnected: rtConnected } = useRealtimeSubscription(
@@ -338,24 +387,8 @@ const FinancialAnalytics = () => {
     }
   };
 
-  if (permLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <svg className="animate-spin h-8 w-8 text-primary" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-          </svg>
-          <p className="text-sm text-muted-foreground">Loading Financial Analytics…</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Page-level guard: show AccessDenied panel instead of redirect
-  if (!isSuperAdmin && !hasPermission('analytics:financial_view') && !hasPermission('finance.finance.view')) {
-    return <AccessDenied message="Financial Analytics is restricted. Contact your administrator to request access." />;
-  }
+  // The FinancialAnalytics gate above mounts this content only after
+  // permissions have loaded and only for an allowed account.
 
   return (
     <div className="min-h-screen bg-background">
@@ -455,6 +488,13 @@ const FinancialAnalytics = () => {
             )}
           </div>
 
+          {officeScopeHeld ? (
+            <div role="status" className="p-6 bg-card border border-border rounded-lg text-sm text-muted-foreground">
+              {officeScopePending
+                ? 'Loading your office…'
+                : 'Financial data is withheld because the selected office could not be matched to its practice-management location.'}
+            </div>
+          ) : (<>
           {/* Service Categories subtab */}
           {activeSectionTab === 'service_categories' && (
             <FinancialSectionBoundary section="Service Categories">
@@ -683,10 +723,29 @@ const FinancialAnalytics = () => {
               </div>
             </>
           )}
+          </>)}
         </div>
       </main>
     </div>
   );
 };
 
-export default FinancialAnalytics;
+// Approved QA decision: a regional manager individually granted
+// finance.regional_reports.view gets the named four-office report; an unknown
+// grant state fails closed; everyone else keeps the general page and its gate.
+function RegionalFinancialAnalyticsEntry({profile}) {
+  const {loading,permissionsMap} = useRolePermissions();
+  if (loading) return <p role="status">Checking financial reporting access…</p>;
+  const personal = permissionsMap['finance.regional_reports.view'];
+  if (personal === true) return <RegionalFinancialAnalytics key={profile.id} profile={profile}/>;
+  if (personal !== false) return <p role="alert">Financial reporting access could not be verified.</p>;
+  return <FinancialAnalytics/>;
+}
+
+export default function FinancialAnalyticsEntry() {
+  const {userProfile,loading,profileLoading} = useAuth();
+  if (loading || profileLoading || !userProfile) return null;
+  return userProfile.role === 'regional_manager'
+    ? <RegionalFinancialAnalyticsEntry key={userProfile.id} profile={userProfile}/>
+    : <FinancialAnalytics/>;
+}

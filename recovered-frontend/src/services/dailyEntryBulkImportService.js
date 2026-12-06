@@ -1,3 +1,4 @@
+import { businessDate, previousWeekday } from '../utils/businessDate';
 import { supabase } from '../lib/supabase';
 import { fetchOfficeExpenseTotal } from './expenseService';
 
@@ -649,19 +650,10 @@ export const fetchWTDMTDTotals = async (officeIds = []) => {
 
 // ── Fetch Yesterday's Actuals for Morning Huddle ──────────────────────────
 // Returns production, collection, new_patients, no_shows for a specific office
-export const fetchYesterdayActualsByOffice = async (officeId) => {
+export const fetchYesterdayActualsByOffice = async (officeId, selectedDate = businessDate()) => {
   if (!officeId) return null;
 
-  const today = new Date();
-  // Find the most recent weekday (skip Sunday=0, Saturday=6)
-  let daysBack = 1;
-  const dayOfWeek = today?.getDay();
-  if (dayOfWeek === 1) daysBack = 3; // Monday → go back to Friday
-  else if (dayOfWeek === 0) daysBack = 2; // Sunday → go back to Friday
-
-  const yesterday = new Date(today);
-  yesterday?.setDate(today?.getDate() - daysBack);
-  const yesterdayStr = yesterday?.toISOString()?.split('T')?.[0];
+  const yesterdayStr = previousWeekday(selectedDate);
 
   const { data, error } = await supabase
     ?.from('daily_entries')
@@ -669,20 +661,17 @@ export const fetchYesterdayActualsByOffice = async (officeId) => {
     ?.eq('office_id', officeId)
     ?.eq('entry_date', yesterdayStr);
 
-  if (error) return null;
+  if (error) throw error;
 
   const rows = data || [];
   if (rows?.length === 0) return null;
 
-  const totals = rows?.reduce(
-    (acc, r) => ({
-      production: acc?.production + (parseFloat(r?.production) || 0),
-      collection: acc?.collection + (parseFloat(r?.collection) || 0),
-      new_patients: acc?.new_patients + (parseInt(r?.new_patients) || 0),
-      no_shows: acc?.no_shows + (parseInt(r?.no_shows) || 0),
-    }),
-    { production: 0, collection: 0, new_patients: 0, no_shows: 0 }
-  );
+  const totals = {};
+  for (const field of ['production', 'collection', 'new_patients', 'no_shows']) {
+    const values = rows.map(row => row[field]);
+    totals[field] = values.every(value => value != null && value !== '' && Number.isFinite(Number(value)))
+      ? values.reduce((sum, value) => sum + Number(value), 0) : null;
+  }
 
   return {
     ...totals,

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { financialAmount } from '../../../../services/dentrixNormalizedService';
 import Icon from '../../../../components/AppIcon';
 import GustoDataHealth from './GustoDataHealth';
 
@@ -342,17 +343,25 @@ const ExpenseKPICards = ({
   const netProdAvail = netProduction !== null && netProduction > 0;
   const grossProdAvail = grossProduction !== null && grossProduction > 0;
 
-  const denomUnavailNote = dentrixLoading
-    ? 'Fetching Dentrix data…' : 'Not available — Dentrix denominator unavailable';
-
-  const expPctCollections = collectionsAvail ? (totalExpenses / collections) * 100 : null;
-  const expPctGross = grossProdAvail ? (totalExpenses / grossProduction) * 100 : null;
-  const expPctNet = netProdAvail ? (totalExpenses / netProduction) * 100 : null;
-  const payrollPctCollections = collectionsAvail ? (payrollExpense / collections) * 100 : null;
-  const payrollPctNet = netProdAvail ? (payrollExpense / netProduction) * 100 : null;
+  const denomUnavailNote = (value) => {
+    if (dentrixLoading) return 'Fetching Dentrix data…';
+    if (value === 0) return 'Dentrix reported zero for this period. A percentage cannot be calculated.';
+    if (value < 0) return 'The reported denominator is negative for this period.';
+    return 'Dentrix denominator unavailable';
+  };
+  const observedExpense = financialAmount(kpis?.totalExpenses);
+  const observedPayroll = financialAmount(kpis?.payrollExpense);
+  const percent = (amount, denominator) =>
+    amount !== null && Number.isFinite(denominator) && denominator > 0
+      ? financialAmount((amount / denominator) * 100) : null;
+  const expPctCollections = percent(observedExpense, collections);
+  const expPctGross = percent(observedExpense, grossProduction);
+  const expPctNet = percent(observedExpense, netProduction);
+  const payrollPctCollections = percent(observedPayroll, collections);
+  const payrollPctNet = percent(observedPayroll, netProduction);
   const amexPctTotal = totalExpenses > 0 ? (amexExpense / totalExpenses) * 100 : null;
-  const estOperatingIncome = collectionsAvail ? collections - totalExpenses : null;
-  const estOperatingMargin = collectionsAvail && estOperatingIncome !== null ? (estOperatingIncome / collections) * 100 : null;
+  const estOperatingIncome = Number.isFinite(collections) && observedExpense !== null ? collections - observedExpense : null;
+  const estOperatingMargin = percent(estOperatingIncome, collections);
 
   // Build payroll card source note — V_BENEFITS_FIX: label as Gusto Payroll Funding (bank debit)
   const payrollSourceNote = _gustoRunsUsed
@@ -483,7 +492,7 @@ const ExpenseKPICards = ({
       icon: 'Percent',
       color: 'primary',
       key: 'payroll_pct_coll',
-      denominatorNote: !collectionsAvail ? denomUnavailNote : null,
+      denominatorNote: !collectionsAvail ? denomUnavailNote(collections) : null,
     },
     {
       label: 'Payroll % of Net Production',
@@ -491,7 +500,7 @@ const ExpenseKPICards = ({
       icon: 'Percent',
       color: 'primary',
       key: 'payroll_pct_net',
-      denominatorNote: !netProdAvail ? denomUnavailNote : null,
+      denominatorNote: !netProdAvail ? denomUnavailNote(netProduction) : null,
     },
     {
       label: 'Expense % of Collections',
@@ -499,7 +508,7 @@ const ExpenseKPICards = ({
       icon: 'TrendingDown',
       color: 'destructive',
       key: 'exp_pct_coll',
-      denominatorNote: !collectionsAvail ? denomUnavailNote : null,
+      denominatorNote: !collectionsAvail ? denomUnavailNote(collections) : null,
     },
     {
       label: 'Expense % of Gross Production',
@@ -507,7 +516,7 @@ const ExpenseKPICards = ({
       icon: 'TrendingDown',
       color: 'destructive',
       key: 'exp_pct_gross',
-      denominatorNote: !grossProdAvail ? denomUnavailNote : null,
+      denominatorNote: !grossProdAvail ? denomUnavailNote(grossProduction) : null,
     },
     {
       label: 'Expense % of Net Production',
@@ -515,7 +524,7 @@ const ExpenseKPICards = ({
       icon: 'TrendingDown',
       color: 'destructive',
       key: 'exp_pct_net',
-      denominatorNote: !netProdAvail ? denomUnavailNote : null,
+      denominatorNote: !netProdAvail ? denomUnavailNote(netProduction) : null,
     },
     { label: 'AmEx % of Total Expenses', value: fmtPct(amexPctTotal, totalExpenses > 0), icon: 'CreditCard', color: 'indigo-500', key: 'amex_pct' },
     {
@@ -524,7 +533,7 @@ const ExpenseKPICards = ({
       icon: 'TrendingUp',
       color: estOperatingIncome !== null && estOperatingIncome >= 0 ? 'success' : 'destructive',
       key: 'op_income',
-      denominatorNote: estOperatingIncome === null ? denomUnavailNote : null,
+      denominatorNote: estOperatingIncome === null && collections === null ? denomUnavailNote(collections) : null,
     },
     {
       label: 'Net Operating Margin',
@@ -532,7 +541,7 @@ const ExpenseKPICards = ({
       icon: 'BarChart2',
       color: estOperatingMargin !== null && estOperatingMargin >= 0 ? 'success' : 'destructive',
       key: 'op_margin',
-      denominatorNote: estOperatingMargin === null ? denomUnavailNote : null,
+      denominatorNote: !collectionsAvail ? denomUnavailNote(collections) : null,
     },
   ];
 

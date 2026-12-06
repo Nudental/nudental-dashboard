@@ -27,6 +27,7 @@ import DentrixDataSourceBanner from '../../components/DentrixDataSourceBanner';
 import DentrixYearComparisonPanel from './components/DentrixYearComparisonPanel';
 import { fetchWFAmexOperatingExpenses } from '../../services/expenseReportService';
 import { AccessDenied } from '../../hooks/useRbacGuard';
+import StaffOfficeScorecard from '../staff-office-scorecard';
 import { exportIndividualReport } from '../../services/reportExportService';
 
 // ─── V281: Null-preserving parse helpers ─────────────────────────────────────
@@ -59,23 +60,23 @@ const fmtCount = (val) => {
 };
 // ─────────────────────────────────────────────────────────────────────────────
 
-const OfficePerformance = () => {
+const OfficePerformanceContent = () => {
   const { user, userProfile, profileLoading } = useAuth();
   const navigate = useNavigate();
-  const { hasPermission, loading: permLoading, permissionsMap } = useRolePermissions();
+  const { hasPermission, loading: permLoading } = useRolePermissions();
   const [selectedOffice, setSelectedOffice] = useState(null);
   const [selectedRange, setSelectedRange] = useState('this_month');
   const [activeTab, setActiveTab] = useState('revenue');
   const [chartType, setChartType] = useState('line');
-  const [isLoading, setIsLoading] = useState(true);
   const [accessibleOffices, setAccessibleOffices] = useState([]);
   const [officesLoading, setOfficesLoading] = useState(true);
   const [goalData, setGoalData] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [liveKPIs, setLiveKPIs] = useState(null);
   const [kpiLoading, setKpiLoading] = useState(false);
-  const [officeManuallySelected, setOfficeManuallySelected] = useState(false);
+  const [officesFailed, setOfficesFailed] = useState(false);
   const [monthlyTrendData, setMonthlyTrendData] = useState([]);
+  const [trendNotice, setTrendNotice] = useState(null);
   // V281: Track real API success/failure for DentrixDataSourceBanner
   const [dentrixApiStatus, setDentrixApiStatus] = useState(null); // null=loading, true=ok, false=fail
   const [dentrixApiError, setDentrixApiError] = useState(null);
@@ -93,11 +94,6 @@ const OfficePerformance = () => {
     ['admin', 'super_admin'].includes(userProfile?.role) || hasPermission('resources.reports.individual_export')
   );
 
-  // Page-level guard: replace navigate redirect with AccessDenied panel
-  if (!permLoading && userProfile && permissionsMap && Object.keys(permissionsMap)?.length > 0 && !hasPermission('performance:office_view') && !hasPermission('performance.office_performance.view')) {
-    return <AccessDenied message="Office Performance is restricted. Contact your administrator to request access." />;
-  }
-
   const breadcrumbItems = [
     { label: 'Dashboard', path: '/executive-overview' },
     { label: 'Office Performance' }
@@ -105,6 +101,10 @@ const OfficePerformance = () => {
 
   // Load accessible offices based on user role
   useEffect(() => {
+    let current = true;
+    setSelectedOffice(null);
+    setAccessibleOffices([]);
+    setOfficesFailed(false);
     const loadOffices = async () => {
       if (profileLoading) return;
       if (!userProfile) {
@@ -115,18 +115,19 @@ const OfficePerformance = () => {
       setOfficesLoading(true);
       try {
         const offices = await getAccessibleOffices(userProfile);
+        if (!current) return;
         setAccessibleOffices(offices);
-        if (offices?.length > 0 && !officeManuallySelected) {
+        if (offices?.length > 0) {
           setSelectedOffice(offices?.[0]?.id);
         }
       } catch (err) {
-        console.error('Failed to load offices:', err);
-        setAccessibleOffices([]);
+        if (current) setOfficesFailed(true);
       } finally {
-        setOfficesLoading(false);
+        if (current) setOfficesLoading(false);
       }
     };
     loadOffices();
+    return () => { current = false; };
   }, [userProfile, profileLoading]);
 
   // Load goal data when office or date range changes
@@ -156,6 +157,8 @@ const OfficePerformance = () => {
 
   // V281: Load live KPI data — null-preserving, no gross/UCR fallback for net production
   useEffect(() => {
+    let current = true;
+    setLiveKPIs(null);
     if (!selectedOffice) return;
     const loadLiveKPIs = async () => {
       setKpiLoading(true);
@@ -238,6 +241,7 @@ const OfficePerformance = () => {
           ascendApi?.getPatients(start, end, dentrixLocationId),
         ]);
 
+        if (!current) return;
         const prodOk = prodResult?.status === 'fulfilled';
         const collOk = collResult?.status === 'fulfilled';
         const patientsOk = patientsResult?.status === 'fulfilled';
@@ -266,15 +270,15 @@ const OfficePerformance = () => {
 
         // V281: Banner is green only if all three core calls succeeded AND returned usable data
         const allCoreCallsOk = prodOk && collOk && patientsOk;
-        const hasUsableData = prod !== null || coll !== null || patients !== null;
+        const hasUsableData = netProduction !== null && totalCollections !== null && newPatients !== null;
         if (allCoreCallsOk && hasUsableData) {
           setDentrixApiStatus(true);
           setDentrixApiError(null);
         } else {
           const failedCalls = [
-            !prodOk && 'production summary',
-            !collOk && 'collections summary',
-            !patientsOk && 'patients summary',
+            (!prodOk || netProduction === null) && 'production summary',
+            (!collOk || totalCollections === null) && 'collections summary',
+            (!patientsOk || newPatients === null) && 'patients summary',
           ]?.filter(Boolean);
           setDentrixApiStatus(false);
           setDentrixApiError(
@@ -303,15 +307,17 @@ const OfficePerformance = () => {
           _netProduction: netProduction,
         });
       } catch (err) {
+        if (!current) return;
         console.warn('[OfficePerformance] Failed to load live KPIs from Dentrix:', err?.message);
         setLiveKPIs(null);
         setDentrixApiStatus(false);
         setDentrixApiError(err?.message || 'Dentrix API unavailable');
       } finally {
-        setKpiLoading(false);
+        if (current) setKpiLoading(false);
       }
     };
     loadLiveKPIs();
+    return () => { current = false; };
   }, [selectedOffice, selectedRange, refreshKey, customStart, customEnd]);
 
   // V286: Fetch WF/AmEx operating expenses for Expense Ratio KPI
@@ -383,11 +389,18 @@ const OfficePerformance = () => {
 
   // V281 FIX #8: Revenue Trends — null gaps instead of fake zeros
   useEffect(() => {
+    let current = true;
+    setMonthlyTrendData([]);
+    setTrendNotice('Loading monthly trend…');
     const loadMonthlyTrend = async () => {
       try {
         const now = new Date();
         const months = getLastNMonths(12);
         const dentrixLocationId = selectedOffice ? getLocationIdByOfficeId(selectedOffice) : null;
+        if (!dentrixLocationId) {
+          setTrendNotice('Monthly trend unavailable for this office.');
+          return;
+        }
         const currentMonthStr = format(now, 'yyyy-MM');
 
         const results = await Promise.allSettled(
@@ -423,12 +436,16 @@ const OfficePerformance = () => {
         const trendPoints = results
           ?.filter((r) => r?.status === 'fulfilled')
           ?.map((r) => r?.value);
+        if (!current) return;
+        const missingCollections = trendPoints.filter(point => point.collections == null).map(point => point.date);
+        setTrendNotice(missingCollections.length ? 'Collections unavailable for ' + missingCollections.join(', ') + '.' : null);
         setMonthlyTrendData(trendPoints);
       } catch (err) {
-        console.warn('[OfficePerformance] Monthly trend fetch error:', err);
+        if (current) setTrendNotice('Monthly trend unavailable for this office.');
       }
     };
     loadMonthlyTrend();
+    return () => { current = false; };
   }, [refreshKey, selectedOffice]);
 
   // Listen for bulk import completion to trigger live KPI refresh
@@ -688,15 +705,6 @@ const OfficePerformance = () => {
   const { start: rangeStart, end: rangeEnd } = getDateRange();
   const resolvedLocationId = selectedOffice ? getLocationIdByOfficeId(selectedOffice) : null;
 
-  useEffect(() => {
-    if (officesLoading) return;
-    setIsLoading(true);
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [selectedOffice, selectedRange, officesLoading]);
-
   const handleEditTransaction = (id) => {
     console.log('Editing transaction:', id);
   };
@@ -739,7 +747,7 @@ const OfficePerformance = () => {
 
   const selectedOfficeName = accessibleOffices?.find(o => o?.id === selectedOffice)?.name || '';
 
-  if (officesLoading || isLoading) {
+  if (officesLoading) {
     return (
       <div className="min-h-screen bg-background">
         <div className="main-content">
@@ -761,9 +769,9 @@ const OfficePerformance = () => {
           <Breadcrumb items={breadcrumbItems} />
           <div className="px-4 md:px-6 lg:px-8 py-16 flex flex-col items-center justify-center text-center">
             <Icon name="Building2" size={48} className="text-muted-foreground mb-4" />
-            <h3 className="text-lg font-semibold text-foreground mb-2">No Office Assigned</h3>
+            <h3 className="text-lg font-semibold text-foreground mb-2">{officesFailed ? 'Office list unavailable' : 'No offices available'}</h3>
             <p className="text-sm text-muted-foreground max-w-sm">
-              You are not currently assigned to any office. Please contact your administrator.
+              {officesFailed ? 'Your office assignments could not be verified.' : 'No offices were returned for this account.'}
             </p>
           </div>
         </div>
@@ -836,10 +844,7 @@ const OfficePerformance = () => {
               {canSelectOffice && officeOptions?.length > 1 ? (
                 <OfficeSelector
                   selectedOffice={selectedOffice}
-                  onOfficeChange={(val) => {
-                    setOfficeManuallySelected(true);
-                    setSelectedOffice(val);
-                  }}
+                  onOfficeChange={setSelectedOffice}
                   offices={officeOptions}
                 />
               ) : (
@@ -946,6 +951,7 @@ const OfficePerformance = () => {
                         Bar
                       </Button>
                     </div>
+                    {trendNotice && <p role="status" className="text-sm text-muted-foreground">{trendNotice}</p>}
                     <RevenueTrendsChart data={revenueTrendsData} chartType={chartType} goalData={goalData} />
                   </div>
                 )}
@@ -981,6 +987,44 @@ const OfficePerformance = () => {
       </div>
     </div>
   );
+};
+
+const isActiveApprovedStaff = (profile) =>
+  profile?.role === 'staff' && profile?.is_active === true && profile?.is_approved === true;
+
+// Decide access before mounting any report component. General staff always
+// resolve to the approved StaffOfficeScorecard (verified staff_office_scorecards
+// projection) when active & approved — or deny when inactive/unapproved —
+// BEFORE checking broad Office Performance flags, so a historical broad grant
+// never exposes detailed finance, provider compensation, HR, export, or
+// other-office data to staff. Non-staff roles keep their existing broad rules
+// (without the fail-open empty-map bypass). Under 39e3486,
+// regional_clinical_manager routes to /my-office-scorecard in MainLayout before
+// this page mounts.
+const OfficePerformance = () => {
+  const { user, userProfile } = useAuth();
+  const { hasPermission, loading } = useRolePermissions();
+  const current = Boolean(user?.id && userProfile?.id === user.id);
+  if (!current || loading) {
+    return (
+      <div className="flex items-center justify-center h-64 text-sm text-muted-foreground" role="status">
+        Checking access to Office Performance…
+      </div>
+    );
+  }
+  const principalKey = `${userProfile.id}\0${userProfile.role}`;
+  if (userProfile?.role === 'staff') {
+    if (isActiveApprovedStaff(userProfile)) {
+      return <StaffOfficeScorecard key={principalKey} />;
+    }
+    return <AccessDenied message="Office Performance is restricted. Contact your administrator to request access." />;
+  }
+  const hasBroadAccess =
+    hasPermission('performance:office_view') || hasPermission('performance.office_performance.view');
+  if (hasBroadAccess) {
+    return <OfficePerformanceContent key={principalKey} />;
+  }
+  return <AccessDenied message="Office Performance is restricted. Contact your administrator to request access." />;
 };
 
 export default OfficePerformance;

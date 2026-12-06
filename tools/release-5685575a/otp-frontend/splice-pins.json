@@ -1,0 +1,711 @@
+{
+  "reviewedBuildSha": "7ba80981578456e1252d3ff7eb22f9b79dcfbdf682adda56ef5c05d241d18716",
+  "frozenParentSha": "c49426d9c2eab01a5bc63bd4d74bebdffb65ef6ca95ed9764bedc8e50529cebe",
+  "providerSpan": [
+    1011097,
+    1019931
+  ],
+  "tag": "efa26e5dc37fde1c",
+  "ports": {
+    "challenge": {
+      "parentBefore": "8caf7702111cd0dfafb93099c7ae398d6b5f94f5ceedb333fe79a0755f228112",
+      "parentStructureVerified": true,
+      "logoutTruthTable": false,
+      "compiledSourceBefore": "5eb2aaeaf827f14f0682b6a29bac5c5d64e002129987e7f32284769c24e5f4e9",
+      "output": "cdcc56e8c4329b9b1ae51220a8efa845182fb17b8eeb9583351c4231ce51b40f",
+      "bound": 9,
+      "positions": {
+        "old": [
+          7990430,
+          8000011
+        ],
+        "source": [
+          7987108,
+          7996639
+        ]
+      },
+      "symbols": [
+        {
+          "parameter": "D",
+          "frozen": "I",
+          "source": "../../src/components/AppIcon.jsx|Icon"
+        },
+        {
+          "parameter": "Lc",
+          "frozen": "Lc",
+          "source": "../../src/pages/otp-challenge/index.jsx|CODE_LENGTH"
+        },
+        {
+          "parameter": "Zs",
+          "frozen": "Zs",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react-router/index.js|useNavigate"
+        },
+        {
+          "parameter": "bn",
+          "frozen": "vn",
+          "source": "../../src/contexts/AuthContext.jsx|useAuth"
+        },
+        {
+          "parameter": "gPe",
+          "frozen": "fPe",
+          "source": "../../src/pages/otp-challenge/index.jsx|getErrorMessage"
+        },
+        {
+          "parameter": "j",
+          "frozen": "j",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react/index.js|require$$0"
+        },
+        {
+          "parameter": "j9n",
+          "frozen": "a9n",
+          "source": "../../src/pages/otp-challenge/index.jsx|CodeInput"
+        },
+        {
+          "parameter": "t",
+          "frozen": "t",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react/jsx-runtime.js|require$$0"
+        },
+        {
+          "parameter": "v9n",
+          "frozen": "r9n",
+          "source": "../../src/pages/otp-challenge/index.jsx|RESEND_COOLDOWN_SECONDS"
+        }
+      ]
+    },
+    "layout": {
+      "parentBefore": "06a9cc800233be6972d7673e6d18ed0dc28bd9389bf3e2ca0ca5d2df4dfafe4d",
+      "parentStructureVerified": true,
+      "logoutTruthTable": true,
+      "compiledSourceBefore": "1082f4dc07899cbf6d80e8dfdac1d597a0db18d4fe1ed35e9577debb9866917e",
+      "output": "122c5710e35d340fc8b796256da66820f8878d45a758d7af32dd5e86090c5b2a",
+      "bound": 28,
+      "positions": {
+        "old": [
+          1231405,
+          1235187
+        ],
+        "source": [
+          1225206,
+          1229644
+        ]
+      },
+      "symbols": [
+        {
+          "parameter": "Bkt",
+          "frozen": "kkt",
+          "source": "../../src/components/layout/MainLayout.jsx|SIDEBAR_COLLAPSED_WIDTH"
+        },
+        {
+          "parameter": "DDe",
+          "frozen": "MIe",
+          "source": "../../src/services/supplyNotificationService.js|unsubscribeSupplyNotifications"
+        },
+        {
+          "parameter": "Ekt",
+          "frozen": "jkt",
+          "source": "../../src/components/BirthdayModal.jsx|BirthdayModal"
+        },
+        {
+          "parameter": "Fh",
+          "frozen": "Dh",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react-router/index.js|useLocation"
+        },
+        {
+          "parameter": "LDe",
+          "frozen": "EIe",
+          "source": "../../src/services/supplyNotificationService.js|subscribeSupplyNotifications"
+        },
+        {
+          "parameter": "Lkt",
+          "frozen": "wkt",
+          "source": "../../src/components/layout/MainLayout.jsx|GateBlockedScreen"
+        },
+        {
+          "parameter": "Mkt",
+          "frozen": "_kt",
+          "source": "../../src/components/BirthdayBanner.jsx|BirthdayBanner"
+        },
+        {
+          "parameter": "Nkt",
+          "frozen": "gkt",
+          "source": "../../src/services/pushNotificationService.js|unsubscribeHuddleNotifications"
+        },
+        {
+          "parameter": "Pce",
+          "frozen": "Mce",
+          "source": "../../src/components/ui/OfflineBanner.jsx|OfflineBanner"
+        },
+        {
+          "parameter": "Pkt",
+          "frozen": "Nkt",
+          "source": "../../src/components/layout/MainLayout.jsx|SIDEBAR_EXPANDED_WIDTH"
+        },
+        {
+          "parameter": "Q",
+          "frozen": "Q",
+          "source": "../../src/lib/supabase.js|supabase"
+        },
+        {
+          "parameter": "Rd",
+          "frozen": "Rd",
+          "source": "../../src/contexts/OfficeContext.jsx|useOffice"
+        },
+        {
+          "parameter": "Z5t",
+          "frozen": "q5t",
+          "source": "../../src/components/layout/Sidebar.jsx|Sidebar"
+        },
+        {
+          "parameter": "ZB",
+          "frozen": "ZB",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react-router/index.js|Outlet"
+        },
+        {
+          "parameter": "Zs",
+          "frozen": "Zs",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react-router/index.js|useNavigate"
+        },
+        {
+          "parameter": "_kt",
+          "frozen": "pkt",
+          "source": "../../src/services/pushNotificationService.js|subscribeHuddleNotifications"
+        },
+        {
+          "parameter": "bn",
+          "frozen": "vn",
+          "source": "../../src/contexts/AuthContext.jsx|useAuth"
+        },
+        {
+          "parameter": "ikt",
+          "frozen": "J5t",
+          "source": "../../src/components/layout/CommandPalette.jsx|CommandPalette"
+        },
+        {
+          "parameter": "j",
+          "frozen": "j",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react/index.js|require$$0"
+        },
+        {
+          "parameter": "jb",
+          "frozen": "jb",
+          "source": "../../src/contexts/ToastContext.jsx|useToast"
+        },
+        {
+          "parameter": "jkt",
+          "frozen": "fkt",
+          "source": "../../src/services/pushNotificationService.js|unsubscribeOrderNotifications"
+        },
+        {
+          "parameter": "p5t",
+          "frozen": "s5t",
+          "source": "../../src/pages/patient-follow-up/destination.js|followupAfterSignIn"
+        },
+        {
+          "parameter": "rkt",
+          "frozen": "Y5t",
+          "source": "../../src/components/ui/MobileQuickActionMenu.jsx|MobileQuickActionMenu"
+        },
+        {
+          "parameter": "t",
+          "frozen": "t",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react/jsx-runtime.js|require$$0"
+        },
+        {
+          "parameter": "tkt",
+          "frozen": "G5t",
+          "source": "../../src/components/layout/Header.jsx|Header"
+        },
+        {
+          "parameter": "uM",
+          "frozen": "Ice",
+          "source": "../../src/components/layout/MainLayout.jsx|GateLoadingScreen"
+        },
+        {
+          "parameter": "vkt",
+          "frozen": "hkt",
+          "source": "../../src/services/pushNotificationService.js|subscribeOrderNotifications"
+        },
+        {
+          "parameter": "wkt",
+          "frozen": "ykt",
+          "source": "../../src/hooks/useBirthdayCheck.js|useBirthdayCheck"
+        }
+      ]
+    },
+    "routes": {
+      "parentBefore": "aa6534069eeb2609ca931686fbc91bbbf15f078cda578ef9d192dc00814021f3",
+      "parentStructureVerified": true,
+      "logoutTruthTable": false,
+      "compiledSourceBefore": "cb3b6ef68cbd484748ff75896f6226d03ef93748fa538f96549abaf3bdb8924a",
+      "output": "7d907786a45ed2c096b2bc74a1103acd6073315911daf257aee9c3bd965aaebf",
+      "bound": 74,
+      "positions": {
+        "old": [
+          8819834,
+          8824082
+        ],
+        "source": [
+          8816285,
+          8820594
+        ]
+      },
+      "symbols": [
+        {
+          "parameter": "$Dn",
+          "frozen": "jIn",
+          "source": "../../src/pages/payroll-audit/index.jsx|PayrollAudit"
+        },
+        {
+          "parameter": "$Fn",
+          "frozen": "jDn",
+          "source": "../../src/pages/metric-alert-thresholds/index.jsx|MetricAlertThresholds"
+        },
+        {
+          "parameter": "A9n",
+          "frozen": "s9n",
+          "source": "../../src/pages/change-password/index.jsx|ChangePassword"
+        },
+        {
+          "parameter": "Bcn",
+          "frozen": "kcn",
+          "source": "../../src/pages/financial-analytics/index.jsx|FinancialAnalytics"
+        },
+        {
+          "parameter": "C3n",
+          "frozen": "f3n",
+          "source": "../../src/pages/users-management/index.jsx|UsersManagementPageWithBoundary"
+        },
+        {
+          "parameter": "CFn",
+          "frozen": "dDn",
+          "source": "../../src/pages/payroll-sync-dashboard/index.jsx|PayrollSyncDashboard"
+        },
+        {
+          "parameter": "DFn",
+          "frozen": "gDn",
+          "source": "../../src/pages/dentrix-diagnostics/index.jsx|DentrixDiagnosticsPage"
+        },
+        {
+          "parameter": "Dkt",
+          "frozen": "Ckt",
+          "source": "../../src/components/layout/MainLayout.jsx|MainLayout"
+        },
+        {
+          "parameter": "Dun",
+          "frozen": "Cun",
+          "source": "../../src/pages/management/index.jsx|ManagementSettings"
+        },
+        {
+          "parameter": "Dwn",
+          "frozen": "jwn",
+          "source": "../../src/pages/implant-inventory-management/index.jsx|ImplantInventoryManagement"
+        },
+        {
+          "parameter": "EPn",
+          "frozen": "mPn",
+          "source": "../../src/pages/insurance-verify/index.jsx|InsuranceVerify"
+        },
+        {
+          "parameter": "FYe",
+          "frozen": "jYe",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react-router/index.js|Routes"
+        },
+        {
+          "parameter": "G6n",
+          "frozen": "I6n",
+          "source": "../../src/pages/operations/index.jsx|OperationsCenter"
+        },
+        {
+          "parameter": "HPn",
+          "frozen": "wPn",
+          "source": "../../src/pages/audit-dashboard/index.jsx|AuditDashboard"
+        },
+        {
+          "parameter": "I3n",
+          "frozen": "k3n",
+          "source": "../../src/pages/provider-performance/index.jsx|ProviderPerformance"
+        },
+        {
+          "parameter": "IPn",
+          "frozen": "APn",
+          "source": "../../src/pages/pending-approvals/index.jsx|PendingApprovalsPage"
+        },
+        {
+          "parameter": "Kze",
+          "frozen": "qze",
+          "source": "../../src/pages/purchasing-records/index.jsx|PurchasingRecords"
+        },
+        {
+          "parameter": "LPn",
+          "frozen": "__nuOwnerTransactionAudit",
+          "source": "../../src/pages/transaction-audit/index.jsx|TransactionAuditEntry"
+        },
+        {
+          "parameter": "MEn",
+          "frozen": "hEn",
+          "source": "../../src/pages/rcm/index.jsx|RcmModule"
+        },
+        {
+          "parameter": "Own",
+          "frozen": "wwn",
+          "source": "../../src/pages/unified-inventory-dashboard/index.jsx|UnifiedInventoryDashboard"
+        },
+        {
+          "parameter": "P3n",
+          "frozen": "y3n",
+          "source": "../../src/pages/service-categories-management/index.jsx|ServiceCategoriesManagement"
+        },
+        {
+          "parameter": "PBn",
+          "frozen": "hBn",
+          "source": "../../src/pages/data-health/index.jsx|DataHealthPage"
+        },
+        {
+          "parameter": "Ron",
+          "frozen": "Don",
+          "source": "../../src/pages/request-supplies/index.jsx|RequestSupplies"
+        },
+        {
+          "parameter": "SDn",
+          "frozen": "uIn",
+          "source": "../../src/pages/payroll/PayrollRoot.jsx|PayrollRoot"
+        },
+        {
+          "parameter": "Skn",
+          "frozen": "pkn",
+          "source": "../../src/pages/alert-center/index.jsx|AlertCenter"
+        },
+        {
+          "parameter": "UFn",
+          "frozen": "_Dn",
+          "source": "../../src/Routes.jsx|HelpManual"
+        },
+        {
+          "parameter": "Ukn",
+          "frozen": "Skn",
+          "source": "../../src/pages/daily-morning-huddle/index.jsx|DailyMorningHuddle"
+        },
+        {
+          "parameter": "V6e",
+          "frozen": "R6e",
+          "source": "../../src/pages/executive-overview/index.jsx|ExecutiveOverview"
+        },
+        {
+          "parameter": "Vkn",
+          "frozen": "Bkn",
+          "source": "../../src/pages/huddle-history/index.jsx|HuddleHistory"
+        },
+        {
+          "parameter": "Vn",
+          "frozen": "Vn",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react-router/index.js|Route"
+        },
+        {
+          "parameter": "WBn",
+          "frozen": "MBn",
+          "source": "../../src/pages/import-audit/index.jsx|ImportAuditPage"
+        },
+        {
+          "parameter": "WPn",
+          "frozen": "MPn",
+          "source": "../../src/pages/audit-reports/index.jsx|AuditReports"
+        },
+        {
+          "parameter": "Wdn",
+          "frozen": "Udn",
+          "source": "../../src/pages/assigned-inventory/index.jsx|AssignedInventory"
+        },
+        {
+          "parameter": "Xkn",
+          "frozen": "Okn",
+          "source": "../../src/pages/huddle-analytics/index.jsx|HuddleAnalytics"
+        },
+        {
+          "parameter": "YEn",
+          "frozen": "DEn",
+          "source": "../../src/pages/staff-directory/index.jsx|StaffDirectory"
+        },
+        {
+          "parameter": "YPn",
+          "frozen": "IPn",
+          "source": "../../src/pages/compliance-retention/index.jsx|ComplianceRetention"
+        },
+        {
+          "parameter": "Z5n",
+          "frozen": "q5n",
+          "source": "../../src/pages/reports/index.jsx|Reports"
+        },
+        {
+          "parameter": "ZCn",
+          "frozen": "UCn",
+          "source": "../../src/pages/inventory-dashboard/index.jsx|InventoryDashboard"
+        },
+        {
+          "parameter": "_9n",
+          "frozen": "i9n",
+          "source": "../../src/pages/otp-challenge/index.jsx|OtpChallenge"
+        },
+        {
+          "parameter": "_kn",
+          "frozen": "ukn",
+          "source": "../../src/pages/office-comparison/index.jsx|OfficeComparison"
+        },
+        {
+          "parameter": "a3n",
+          "frozen": "Wkn",
+          "source": "../../src/pages/team-assignments/index.jsx|TeamAssignments"
+        },
+        {
+          "parameter": "adn",
+          "frozen": "Zcn",
+          "source": "../../src/pages/office-performance/index.jsx|OfficePerformance"
+        },
+        {
+          "parameter": "bSn",
+          "frozen": "iSn",
+          "source": "../../src/pages/rcm-dashboard/index.jsx|RCMDashboard"
+        },
+        {
+          "parameter": "bn",
+          "frozen": "vn",
+          "source": "../../src/contexts/AuthContext.jsx|useAuth"
+        },
+        {
+          "parameter": "ekn",
+          "frozen": "W5n",
+          "source": "../../src/pages/login/index.jsx|Login"
+        },
+        {
+          "parameter": "g0n",
+          "frozen": "d0n",
+          "source": "../../src/pages/daily-entry-form/index.jsx|DailyEntryForm"
+        },
+        {
+          "parameter": "h5t",
+          "frozen": "t5t",
+          "source": "../../src/pages/NotFound.jsx|NotFound"
+        },
+        {
+          "parameter": "j",
+          "frozen": "j",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react/index.js|require$$0"
+        },
+        {
+          "parameter": "l3n",
+          "frozen": "Xkn",
+          "source": "../../src/pages/profile-settings/index.jsx|ProfileSettings"
+        },
+        {
+          "parameter": "lBn",
+          "frozen": "qPn",
+          "source": "../../src/pages/error-log-viewer/index.jsx|ErrorLogViewer"
+        },
+        {
+          "parameter": "lZe",
+          "frozen": "KYe",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react-router-dom/index.js|BrowserRouter"
+        },
+        {
+          "parameter": "mNt",
+          "frozen": "eNt",
+          "source": "../../src/components/ErrorBoundary.jsx|ErrorBoundary"
+        },
+        {
+          "parameter": "mln",
+          "frozen": "iln",
+          "source": "../../src/pages/front-desk-approvals/index.jsx|FrontDeskApprovals"
+        },
+        {
+          "parameter": "oBn",
+          "frozen": "VPn",
+          "source": "../../src/pages/alert-rules/index.jsx|AlertRulesPage"
+        },
+        {
+          "parameter": "oP",
+          "frozen": "iP",
+          "source": "../../src/pages/patient-follow-up/index.jsx|PatientFollowup"
+        },
+        {
+          "parameter": "odn",
+          "frozen": "edn",
+          "source": "../../src/pages/staff-office-scorecard/index.jsx|StaffOfficeScorecard"
+        },
+        {
+          "parameter": "p8n",
+          "frozen": "n8n",
+          "source": "../../src/pages/kpis/index.jsx|KpisDashboard"
+        },
+        {
+          "parameter": "pwn",
+          "frozen": "rwn",
+          "source": "../../src/pages/bone-and-tissue-inventory/index.jsx|BoneAndTissueInventory"
+        },
+        {
+          "parameter": "s9n",
+          "frozen": "UBn",
+          "source": "../../src/pages/huddle-approvals/index.jsx|HuddleApprovalsPage"
+        },
+        {
+          "parameter": "skn",
+          "frozen": "X5n",
+          "source": "../../src/pages/forgot-password/index.jsx|ForgotPassword"
+        },
+        {
+          "parameter": "t",
+          "frozen": "t",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react/jsx-runtime.js|require$$0"
+        },
+        {
+          "parameter": "tBn",
+          "frozen": "OPn",
+          "source": "../../src/pages/access-heatmap/index.jsx|AccessHeatmap"
+        },
+        {
+          "parameter": "u3n",
+          "frozen": "Jkn",
+          "source": "../../src/pages/account-settings/index.jsx|AccountSettings"
+        },
+        {
+          "parameter": "u6n",
+          "frozen": "YSn",
+          "source": "../../src/pages/executive-monthly-analytics/index.jsx|ExecutiveMonthlyAnalytics"
+        },
+        {
+          "parameter": "uZe",
+          "frozen": "ZYe",
+          "source": "../../src/components/ScrollToTop.jsx|ScrollToTop"
+        },
+        {
+          "parameter": "ukn",
+          "frozen": "J5n",
+          "source": "../../src/pages/reset-password/index.jsx|ResetPassword"
+        },
+        {
+          "parameter": "vBn",
+          "frozen": "rBn",
+          "source": "../../src/pages/sync-dashboard/index.jsx|SyncDashboard"
+        },
+        {
+          "parameter": "vSn",
+          "frozen": "cSn",
+          "source": "../../src/components/HelpCenter/HelpCenter.jsx|HelpCenter"
+        },
+        {
+          "parameter": "wFn",
+          "frozen": "cDn",
+          "source": "../../src/pages/financial-analytics/ExpenseReport.jsx|ExpenseReport"
+        },
+        {
+          "parameter": "x9n",
+          "frozen": "KBn",
+          "source": "../../src/pages/admin-system-dashboard/index.jsx|AdminSystemDashboard"
+        },
+        {
+          "parameter": "y9n",
+          "frozen": "n9n",
+          "source": "../../src/pages/manual-production-entry/index.jsx|ManualProductionEntry"
+        },
+        {
+          "parameter": "ySn",
+          "frozen": "oSn",
+          "source": "../../src/components/ui/SupplyToast.jsx|SupplyToast"
+        },
+        {
+          "parameter": "zEn",
+          "frozen": "kEn",
+          "source": "../../src/pages/staff-management/index.jsx|StaffManagement"
+        },
+        {
+          "parameter": "zFn",
+          "frozen": "NDn",
+          "source": "../../src/Routes.jsx|SWNavigationListener"
+        }
+      ]
+    },
+    "toast": {
+      "parentBefore": "95e6657eb44ecdab23acd1e9b58c7d66ae2cecddbf81439668319a52a27a2081",
+      "parentStructureVerified": true,
+      "logoutTruthTable": false,
+      "compiledSourceBefore": "9f824764cb779600dbd2a1ca314b11be6147640fe6d67547b1041f70f2fa0d76",
+      "output": "7c1e2fd70e91cdb52352a6e7b36b677121e2a58748aebd5c2a1614f6bca3fa72",
+      "bound": 4,
+      "positions": {
+        "old": [
+          1211588,
+          1212848
+        ],
+        "source": [
+          1205189,
+          1206650
+        ]
+      },
+      "symbols": [
+        {
+          "parameter": "bn",
+          "frozen": "vn",
+          "source": "../../src/contexts/AuthContext.jsx|useAuth"
+        },
+        {
+          "parameter": "j",
+          "frozen": "j",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react/index.js|require$$0"
+        },
+        {
+          "parameter": "qDe",
+          "frozen": "zIe",
+          "source": "../../src/contexts/ToastContext.jsx|ToastContext"
+        },
+        {
+          "parameter": "t",
+          "frozen": "t",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react/jsx-runtime.js|require$$0"
+        }
+      ]
+    },
+    "years": {
+      "parentBefore": "f2f28ddc849678c9a36f3340e57899bfc07f7314171b848a69b2212f813326ae",
+      "parentStructureVerified": true,
+      "logoutTruthTable": false,
+      "compiledSourceBefore": "dbc0b9f395da493d60ce0ed45899e33b3443c97e726dbbd76cbb0d586833c3e0",
+      "output": "8aaa55202b908274056056c45ea60ac9cce90477517555c061608a2dfc419609",
+      "bound": 5,
+      "positions": {
+        "old": [
+          1916780,
+          1918119
+        ],
+        "source": [
+          1911234,
+          1912840
+        ]
+      },
+      "symbols": [
+        {
+          "parameter": "Q",
+          "frozen": "Q",
+          "source": "../../src/lib/supabase.js|supabase"
+        },
+        {
+          "parameter": "bn",
+          "frozen": "vn",
+          "source": "../../src/contexts/AuthContext.jsx|useAuth"
+        },
+        {
+          "parameter": "j",
+          "frozen": "j",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react/index.js|require$$0"
+        },
+        {
+          "parameter": "j$e",
+          "frozen": "b$e",
+          "source": "../../src/contexts/YearComparisonContext.jsx|YearComparisonContext"
+        },
+        {
+          "parameter": "t",
+          "frozen": "t",
+          "source": "../../../../../../../Documents/Codex/2026-12-05/staff-access-qa/repair/refunds-ar/install/frontend/release/recovered-frontend/node_modules/react/jsx-runtime.js|require$$0"
+        }
+      ]
+    }
+  }
+}

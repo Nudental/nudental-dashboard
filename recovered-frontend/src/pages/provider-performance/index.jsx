@@ -9,7 +9,6 @@ import ServiceCategoryTabs from './components/ServiceCategoryTabs';
 import { supabase } from '../../lib/supabase';
 import { format, subDays } from 'date-fns';
 import useRolePermissions from '../../hooks/useRolePermissions';
-import { useNavigate } from 'react-router-dom';
 import { ascendApi } from '../../services/ascendApi';
 import { getLocationIdByOfficeId, getOfficeNameById } from '../../constants/offices';
 import { AccessDenied } from '../../hooks/useRbacGuard';
@@ -68,9 +67,16 @@ const getProviderSummaryTotals = (summary, rows, types, loading, error) => {
 };
 
 const ProviderPerformance = () => {
-  const { userProfile } = useAuth();
-  const navigate = useNavigate();
-  const { hasPermission, loading: permLoading, permissionsMap } = useRolePermissions();
+  const { userProfile, loading: authLoading } = useAuth();
+  const { hasPermission, loading: permLoading } = useRolePermissions();
+  if (authLoading || !userProfile || permLoading) return null;
+  if (!hasPermission('performance:provider_view') && !hasPermission('performance.provider_performance.view')) {
+    return <AccessDenied message="Provider Performance is restricted. Contact your administrator to request access." />;
+  }
+  return <ProviderPerformanceContent key={userProfile.id} userProfile={userProfile} />;
+};
+
+const ProviderPerformanceContent = ({ userProfile }) => {
   const { selectedOfficeId, canSwitchOffice } = useOffice();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -90,14 +96,6 @@ const ProviderPerformance = () => {
   const [serviceCategoryFilter, setServiceCategoryFilter] = useState('all');
 
   const isOfficeManager = userProfile?.role === 'office_manager';
-  const isSuperAdmin = userProfile?.role === 'super_admin';
-  const isAdmin = userProfile?.role === 'admin' || isSuperAdmin;
-
-  // Page-level guard: replace navigate redirect with AccessDenied panel
-  if (!permLoading && userProfile && permissionsMap && Object.keys(permissionsMap)?.length > 0 && !hasPermission('performance:provider_view') && !hasPermission('performance.provider_performance.view')) {
-    return <AccessDenied message="Provider Performance is restricted. Contact your administrator to request access." />;
-  }
-
   // Lock office filter for single-office users
   useEffect(() => {
     if (!canSwitchOffice && selectedOfficeId) {

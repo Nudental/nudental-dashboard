@@ -363,7 +363,7 @@ const ScheduleYearComparisonModal = ({ isOpen, onClose }) => {
               frequency: config?.frequency,
               year_range: config?.yearRange,
               metrics: config?.selectedMetrics,
-              app_url: 'https://nudentalr1699.builtwithrocket.new',
+              app_url: 'https://nudashboard.com',
             },
           },
         });

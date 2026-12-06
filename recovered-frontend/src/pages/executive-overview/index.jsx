@@ -1,3 +1,4 @@
+import { useTodayHuddles, summarizeOfficeHuddle } from '../../hooks/useTodayHuddles';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Breadcrumb from '../../components/layout/Breadcrumb';
 
@@ -38,19 +39,11 @@ import { generateExecutivePDF, captureElement, fetchTopProviders } from '../../s
 import { fetchMonthlyGrowth } from '../../services/monthlyGrowthService';
 import { supabase } from '../../lib/supabase';
 import { ascendApi } from '../../services/ascendApi';
-import { getLocationIdByOfficeId } from '../../constants/offices';
+import { getLocationIdByOfficeId, LOCATION_ID_MAP } from '../../constants/offices';
 import { fetchExecutiveKPIs, buildExecutiveDateRange } from '../../services/executiveOverviewService';
 import ExecutiveReconciliationPanel from './components/ExecutiveReconciliationPanel';
 import { useExecutiveOverview } from '../../hooks/useExecutiveOverview';
 import DentrixDataSourceBanner from '../../components/DentrixDataSourceBanner';
-
-// ─── OFFICE_LIST: canonical per-office Dentrix locationId mapping ─────────────
-const OFFICE_LIST = [
-  { id: '220372a5-afae-49c9-8a0c-f4c0717ff352', name: 'Eatontown',     dentrixLocationId: '14000000000433' },
-  { id: 'b0abcc46-55e8-4529-a28f-eedf41c1d72e', name: 'Staten Island', dentrixLocationId: '14000000000432' },
-  { id: '54626997-57c2-4934-8743-1dabb4d176f4', name: 'Brick',         dentrixLocationId: '14000000000435' },
-  { id: '1c719b5b-fd77-4da8-a1b9-2209f1cea63e', name: 'Barnegat',      dentrixLocationId: '14000000000434' },
-];
 
 const fmt = (v) => {
   const n = typeof v === 'string' ? parseFloat(v) : Number(v);
@@ -58,69 +51,36 @@ const fmt = (v) => {
 };
 
 // ─── Hook: EOD Last Posted + Pending Approvals Count ─────────────────────────
-function useEODAnalyticsStatus(officeIds) {
-  const [lastPostedAt, setLastPostedAt] = useState(null);
-  const [lastPostedOffice, setLastPostedOffice] = useState(null);
-  const [pendingCount, setPendingCount] = useState(0);
-
-  const fetchStatus = useCallback(async () => {
-    try {
-      let lastApprovedQuery = supabase
-        ?.from('daily_entries')
-        ?.select('approved_at, offices(name)')
-        ?.eq('status', 'approved')
-        ?.order('approved_at', { ascending: false })
-        ?.limit(1)
-        ?.maybeSingle();
-
-      let pendingQuery = supabase
-        ?.from('daily_entries')
-        ?.select('id', { count: 'exact', head: true })
-        ?.in('status', ['pending', 'pending_review']);
-
-      // Apply office filter if specific offices are selected
-      if (officeIds?.length > 0) {
-        pendingQuery = pendingQuery?.in('office_id', officeIds);
-      }
-
-      const [lastApprovedRes, pendingRes] = await Promise.allSettled([
-        lastApprovedQuery,
-        pendingQuery,
-      ]);
-
-      if (lastApprovedRes?.status === 'fulfilled' && lastApprovedRes?.value?.data) {
-        setLastPostedAt(lastApprovedRes?.value?.data?.approved_at);
-        setLastPostedOffice(lastApprovedRes?.value?.data?.offices?.name || null);
-      }
-      if (pendingRes?.status === 'fulfilled') {
-        setPendingCount(pendingRes?.value?.count ?? 0);
-      }
-    } catch (_) {}
-  }, [officeIds?.join(',')]);
-
+function useEODAnalyticsStatus(subject, officeIds, refreshKey) {
+  const offices = [...new Set(officeIds)].sort().join(',');
+  const key = JSON.stringify([subject, offices, refreshKey]);
+  const [result, setResult] = useState(null);
   useEffect(() => {
-    fetchStatus();
-    let channel;
-    try {
-      channel = supabase
-        ?.channel(`eod-analytics-status-${Date.now()}`)
-        ?.on('postgres_changes', { event: '*', schema: 'public', table: 'daily_entries' }, fetchStatus)
-        ?.subscribe();
-    } catch (err) {
-      console.warn('[eod-analytics-status] channel error:', err?.message);
+    if (!subject || !offices) return;
+    let current = true;
+    async function read() {
+      const ids = offices.split(',');
+      const [approved, pending] = await Promise.allSettled([
+        supabase.from('daily_entries').select('approved_at, offices(name)').eq('status', 'approved')
+          .in('office_id', ids).not('approved_at', 'is', null).order('approved_at', {ascending: false}).limit(1).maybeSingle(),
+        supabase.from('daily_entries').select('id', {count:'exact', head:true})
+          .in('status', ['pending', 'pending_review']).in('office_id', ids),
+      ]);
+      if (!current) return;
+      const latest = approved.status === 'fulfilled' && !approved.value.error ? approved.value : null;
+      const count = pending.status === 'fulfilled' && !pending.value.error ? pending.value.count : null;
+      setResult({key, state:'ready', latestKnown: Boolean(latest), lastPostedAt:latest?.data?.approved_at,
+        lastPostedOffice:latest?.data?.offices?.name, pendingCount:Number.isInteger(count) ? count : null});
     }
-    return () => {
-      if (channel) {
-        try { supabase?.removeChannel(channel); } catch (_) {}
-      }
-    };
-  }, [fetchStatus]);
-
-  return { lastPostedAt, lastPostedOffice, pendingCount };
+    read().catch(() => { if (current) setResult({key, state:'unavailable'}); });
+    return () => { current = false; };
+  }, [key, offices, subject]);
+  if (!subject || !offices) return {state:'unavailable'};
+  return result?.key === key ? result : {state:'loading'};
 }
 
 // ─── EOD Status Indicator Component ──────────────────────────────────────────
-const EODAnalyticsIndicator = ({ lastPostedAt, lastPostedOffice, pendingCount, officeCount }) => {
+const EODAnalyticsIndicator = ({ state, latestKnown, lastPostedAt, lastPostedOffice, pendingCount, officeCount }) => {
   const navigate = useNavigate();
 
   const formatRelativeTime = (isoString) => {
@@ -154,7 +114,7 @@ const EODAnalyticsIndicator = ({ lastPostedAt, lastPostedOffice, pendingCount, o
                 {formatRelativeTime(lastPostedAt)}
                 {lastPostedOffice && <span className="ml-1 opacity-75">· {lastPostedOffice}</span>}
               </>
-            ) : 'No approvals yet'}
+            ) : state === 'loading' ? 'Loading…' : latestKnown ? 'No visible approvals yet' : 'Unavailable'}
           </span>
         </div>
         <Icon name="CheckCircle" size={13} className={hasData ? 'text-emerald-500' : 'text-muted-foreground'} />
@@ -164,7 +124,7 @@ const EODAnalyticsIndicator = ({ lastPostedAt, lastPostedOffice, pendingCount, o
       <button
         onClick={() => navigate('/pending-approvals')}
         className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors ${
-          pendingCount > 0
+          pendingCount == null ? 'bg-muted border-border' : pendingCount > 0
             ? 'bg-amber-50 border-amber-300 hover:bg-amber-100' :'bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
         }`}
         title="Go to EOD Approval Queue"
@@ -179,7 +139,7 @@ const EODAnalyticsIndicator = ({ lastPostedAt, lastPostedOffice, pendingCount, o
             Pending Approvals
           </span>
           <span className={`text-xs ${pendingCount > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-            {pendingCount > 0 ? `${pendingCount} awaiting · ${pendingScope}` : `All clear · ${pendingScope}`}
+            {pendingCount == null ? (state === 'loading' ? 'Loading…' : 'Unavailable') : pendingCount > 0 ? `${pendingCount} awaiting · ${pendingScope}` : `All clear · ${pendingScope}`}
           </span>
         </div>
         {pendingCount > 0 && (
@@ -194,7 +154,7 @@ const EODAnalyticsIndicator = ({ lastPostedAt, lastPostedOffice, pendingCount, o
 
 // Hook to fetch live quick-action counts from Supabase
 function useQuickActionCounts(userProfile) {
-  const [counts, setCounts] = useState({ pendingApprovals: null, tasks: null, huddles: null });
+  const [counts, setCounts] = useState({tasks:null});
 
   useEffect(() => {
     if (!userProfile?.id) return;
@@ -202,20 +162,8 @@ function useQuickActionCounts(userProfile) {
 
     const fetchCounts = async () => {
       try {
-        const today = new Date()?.toISOString()?.split('T')?.[0];
-        const [pendingRes, tasksRes, huddlesRes] = await Promise.allSettled([
-          supabase?.from('daily_entries')?.select('id', { count: 'exact', head: true })?.eq('status', 'pending'),
-          supabase?.from('action_items')?.select('id', { count: 'exact', head: true })?.eq('task_status', 'open'),
-          // morning_huddle is the correct schema table (not 'huddles')
-          supabase?.from('morning_huddle')?.select('id', { count: 'exact', head: true })?.eq('huddle_date', today),
-        ]);
-        if (!cancelled) {
-          setCounts({
-            pendingApprovals: pendingRes?.status === 'fulfilled' ? (pendingRes?.value?.count ?? null) : null,
-            tasks: tasksRes?.status === 'fulfilled' ? (tasksRes?.value?.count ?? null) : null,
-            huddles: huddlesRes?.status === 'fulfilled' ? (huddlesRes?.value?.count ?? null) : null,
-          });
-        }
+        const tasks = await supabase.from('action_items').select('id', { count: 'exact', head: true }).eq('task_status', 'open');
+        if (!cancelled) setCounts({ tasks: tasks.error ? null : tasks.count });
       } catch (_) {}
     };
 
@@ -225,7 +173,6 @@ function useQuickActionCounts(userProfile) {
     let channel;
     try {
       channel = supabase?.channel(`quick-action-counts-${Date.now()}`)
-        ?.on('postgres_changes', { event: '*', schema: 'public', table: 'daily_entries' }, fetchCounts)
         ?.on('postgres_changes', { event: '*', schema: 'public', table: 'action_items' }, fetchCounts)
         ?.subscribe();
     } catch (err) {
@@ -257,8 +204,7 @@ const ExecutiveOverview = () => {
 
   const [selectedOffices, setSelectedOffices] = useState([]);
   const [comparisonMode, setComparisonMode] = useState(false);
-  const [isConnected, setIsConnected] = useState(true);
-  const [lastUpdate, setLastUpdate] = useState('just now');
+  const [officeSubject, setOfficeSubject] = useState(null);
   const [accessibleOffices, setAccessibleOffices] = useState([]);
   const [officesLoading, setOfficesLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -328,8 +274,6 @@ const ExecutiveOverview = () => {
   useEffect(() => {
     const handleDailyEntriesUpdated = (e) => {
       setRefreshKey(k => k + 1);
-      setLastUpdate('just now');
-      setIsConnected(true);
     };
     window.addEventListener('daily-entries-updated', handleDailyEntriesUpdated);
     return () => window.removeEventListener('daily-entries-updated', handleDailyEntriesUpdated);
@@ -337,23 +281,29 @@ const ExecutiveOverview = () => {
 
   // Load accessible offices
   useEffect(() => {
+    let current = true;
+    setOfficeSubject(null);
+    setAccessibleOffices([]);
     const loadOffices = async () => {
       if (authLoading || profileLoading) return;
       if (!userProfile) { setOfficesLoading(false); return; }
       setOfficesLoading(true);
       try {
         const offices = await getAccessibleOffices(userProfile);
+        if (!current) return;
+        setOfficeSubject(userProfile.id);
         setAccessibleOffices(offices);
         // Initialize selectedOffices from accessible offices
         // but do NOT override globalFilters — globalFilters drives the filter bar
         setSelectedOffices(offices?.map(o => o?.id));
       } catch (err) {
-        setAccessibleOffices([]);
+        if (current) setAccessibleOffices([]);
       } finally {
-        setOfficesLoading(false);
+        if (current) setOfficesLoading(false);
       }
     };
     loadOffices();
+    return () => { current = false; };
   }, [userProfile, authLoading, profileLoading]);
 
   // ── Authoritative date preset ─────────────────────────────────────────────
@@ -388,17 +338,23 @@ const ExecutiveOverview = () => {
   // The hook re-fetches whenever effectiveOfficeIds, effectiveDatePreset,
   // or lineOfBusiness changes. The cache key includes all three dimensions
   // so no stale all-office data is ever reused for a single-office view.
-  const {
-    data: overviewData,
-    loading: overviewLoading,
-    refetch: refetchOverview,
-  } = useExecutiveOverview({
-    officeIds: effectiveOfficeIds,
+  const scopedSubject = !officesLoading && !isPermissionLoading && hasExecutiveAccess && officeSubject === userProfile?.id ? userProfile?.id : null;
+  const scopedOfficeIds = useMemo(() => visibleOffices.map(office => office.id), [visibleOffices]);
+  const mappedOfficeIds = Object.keys(LOCATION_ID_MAP);
+  // The legacy combined KPI feed supports one mapped location or the whole configured group only.
+  const singleMapped = scopedOfficeIds.length === 1 && Boolean(getLocationIdByOfficeId(scopedOfficeIds[0]));
+  const completeGroup = scopedOfficeIds.length > 1 && scopedOfficeIds.length === mappedOfficeIds.length &&
+    mappedOfficeIds.every(id => scopedOfficeIds.includes(id));
+  const canLoadCombined = Boolean(scopedSubject && (singleMapped || completeGroup));
+  const combined = useExecutiveOverview({
+    officeIds: scopedOfficeIds,
     datePreset: effectiveDatePreset,
     lineOfBusiness: globalFilters?.lineOfBusiness || [],
-    enabled: !officesLoading,
+    enabled: canLoadCombined,
     refreshKey,
   });
+  const overviewData = canLoadCombined ? combined.data : null;
+  const overviewLoading = canLoadCombined && combined.loading;
 
   // ── Derived state from centralized hook ───────────────────────────────────
   // All cards read from overviewData — the single normalized payload.
@@ -436,35 +392,33 @@ const ExecutiveOverview = () => {
   // All three now run in parallel inside useExecutiveOverview with a shared
   // cache key that includes office + date + LOB.
 
-  // ── Keep: Ascend daily summary (today's snapshot — not filter-dependent) ──
-  // This replaces the old `ascendDaily` state + effect.
-  const { lastPostedAt, lastPostedOffice, pendingCount: eodPendingCount } = useEODAnalyticsStatus(effectiveOfficeIds);
+  // Workflow snapshots follow the resolved account and the selected active offices.
+  const eod = useEODAnalyticsStatus(scopedSubject, scopedOfficeIds, refreshKey);
   const quickCounts = useQuickActionCounts(userProfile);
+  const dailyHuddles = useTodayHuddles(scopedSubject, scopedOfficeIds, refreshKey);
+  const huddleFor = officeId => dailyHuddles.state === 'ready'
+    ? summarizeOfficeHuddle(dailyHuddles.rows.get(officeId))
+    : {state: dailyHuddles.state};
+  const huddleWatermark = dailyHuddles.state === 'loading' ? 'Loading…'
+    : dailyHuddles.latest || (dailyHuddles.state === 'ready' && !dailyHuddles.rows.size ? 'No visible huddle today' : 'Unavailable');
 
   // Real-time subscriptions — trigger refreshKey increment on DB changes
   const { isPulsing, isConnected: rtConnected } = useRealtimeSubscription(
     [
       { table: 'revenue_entries', events: ['INSERT', 'UPDATE', 'DELETE'] },
       { table: 'daily_entries', events: ['INSERT', 'UPDATE', 'DELETE'] },
+      { table: 'huddles', events: ['INSERT', 'UPDATE', 'DELETE'] },
+      { table: 'huddle_provider_blocks', events: ['INSERT', 'UPDATE', 'DELETE'] },
+      { table: 'huddle_checklist_items', events: ['INSERT', 'UPDATE', 'DELETE'] },
       { table: 'expense_entries', events: ['INSERT', 'UPDATE', 'DELETE'] },
     ],
     useCallback(() => {
       setRefreshKey(k => k + 1);
-      setLastUpdate('just now');
-      setIsConnected(true);
     }, []),
     !officesLoading && accessibleOffices?.length > 0
   );
 
-  useEffect(() => { setIsConnected(rtConnected); }, [rtConnected]);
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const minutes = Math.floor(Math.random() * 5) + 1;
-      setLastUpdate(`${minutes} min ago`);
-    }, 60000);
-    return () => clearInterval(interval);
-  }, []);
 
   // Load multi-year MEA data when years are selected
   useEffect(() => {
@@ -498,13 +452,20 @@ const ExecutiveOverview = () => {
   useEffect(() => {
     let cancelled = false;
     const loadProviderPerformance = async () => {
+      setAscendProviders(null);
+      if (!scopedSubject || !visibleOffices.length) { setAscendProvidersLoading(false); return; }
       setAscendProvidersLoading(true);
       try {
         const dr = getDateRangeParams();
-        // Pass locationId only when exactly one office is selected via effectiveOfficeIds
-        const locationId = effectiveOfficeIds?.length === 1 ? getLocationIdByOfficeId(effectiveOfficeIds?.[0]) : null;
-        const data = await ascendApi?.getProviderPerformance(dr?.start, dr?.end, locationId);
-        const providers = Array.isArray(data) ? data : data?.providers || data?.data || [];
+        const reports = await Promise.all(visibleOffices.map(async office => {
+          const location = getLocationIdByOfficeId(office.id);
+          if (!location) throw new Error('Office location unavailable');
+          const result = await ascendApi.getProviderPerformance(dr.start, dr.end, location);
+          const rows = Array.isArray(result) ? result : result?.providers ?? result?.data;
+          if (!Array.isArray(rows)) throw new Error('Provider report unavailable');
+          return rows.map(row => ({...row, officeName:office.name}));
+        }));
+        const providers = reports.flat();
         if (!cancelled) {
           setAscendProviders(providers?.length > 0 ? providers : null);
         }
@@ -516,7 +477,7 @@ const ExecutiveOverview = () => {
     };
     loadProviderPerformance();
     return () => { cancelled = true; };
-  }, [effectiveDatePreset, getDateRangeParams, effectiveOfficeIds]);
+  }, [scopedSubject, visibleOffices, getDateRangeParams]);
 
   // Supabase fallback provider data from kpiData officeBreakdown
   const providerRows = React.useMemo(() => {
@@ -528,88 +489,31 @@ const ExecutiveOverview = () => {
   // ── Per-office FastAPI production summary for Group-Wide Office Summary ────
   // SOURCE OF TRUTH: GET /v2/production/summary per office using Dentrix locationId.
   // Displays netProduction (true production) — NOT Supabase daily_entries.
-  const [officeProductionSummary, setOfficeProductionSummary] = useState([]);
-  const [officeProductionLoading, setOfficeProductionLoading] = useState(false);
+  const [productionResult, setProductionResult] = useState(null);
+  const productionKey = JSON.stringify([scopedSubject, scopedOfficeIds, effectiveDatePreset, refreshKey]);
+  const officeProductionSummary = productionResult?.key === productionKey ? productionResult.rows : [];
+  const officeProductionLoading = Boolean(scopedSubject && canUseGlobalToggle && scopedOfficeIds.length && productionResult?.key !== productionKey);
 
   useEffect(() => {
-    // Only fetch when "All Locations" global view is active (canUseGlobalToggle + globalView === 'all')
-    if (!canUseGlobalToggle) return;
-
-    let cancelled = false;
-    const loadOfficeProduction = async () => {
-      setOfficeProductionLoading(true);
-      try {
-        const dr = buildExecutiveDateRange(effectiveDatePreset);
-        const startDate = dr?.startDate;
-        const endDate = dr?.endDate;
-
-        // Determine which offices to show based on effectiveOfficeIds filter
-        // [] or all 4 = show all; subset = show only matching
-        const allOfficeIds = OFFICE_LIST?.map(o => o?.id);
-        const isAllOffices =
-          effectiveOfficeIds?.length === 0 ||
-          effectiveOfficeIds?.length >= allOfficeIds?.length ||
-          allOfficeIds?.every(id => effectiveOfficeIds?.includes(id));
-
-        const officesToFetch = isAllOffices
-          ? OFFICE_LIST
-          : OFFICE_LIST?.filter(o => effectiveOfficeIds?.includes(o?.id));
-
-        if (officesToFetch?.length === 0) {
-          if (!cancelled) setOfficeProductionSummary([]);
-          return;
-        }
-
-        // Fetch each office in parallel
-        const results = await Promise.allSettled(
-          officesToFetch?.map(async (office) => {
-            const raw = await ascendApi?.getProduction(startDate, endDate, office?.dentrixLocationId);
-            // netProduction fallback chain per spec
-            const netProduction =
-              raw?.netProduction ??
-              raw?.production ??
-              raw?.net_production ??
-              raw?.ledgerProduction ??
-              null;
-
-            if (netProduction === null && raw?.grossProduction !== undefined) {
-              console.warn(
-                `[GroupWideOfficeSummary] WARNING: netProduction missing for ${office?.name}. ` +
-                `Falling back to grossProduction. Check /v2/production/summary response shape.`,
-                { office: office?.name, locationId: office?.dentrixLocationId, raw }
-              );
-            }
-
-            const value = netProduction ?? raw?.grossProduction ?? 0;
-            return {
-              id: office?.id,
-              name: office?.name,
-              netProduction: value,
-            };
-          })
-        );
-
-        if (!cancelled) {
-          const summaries = results
-            ?.map((r, i) =>
-              r?.status === 'fulfilled'
-                ? r?.value
-                : { id: officesToFetch?.[i]?.id, name: officesToFetch?.[i]?.name, netProduction: 0 }
-            )
-            ?.filter(Boolean);
-          setOfficeProductionSummary(summaries);
-        }
-      } catch (err) {
-        console.warn('[GroupWideOfficeSummary] Failed to load per-office production:', err?.message);
-        if (!cancelled) setOfficeProductionSummary([]);
-      } finally {
-        if (!cancelled) setOfficeProductionLoading(false);
+    if (!scopedSubject || !canUseGlobalToggle || !visibleOffices.length) return;
+    let current = true;
+    const period = buildExecutiveDateRange(effectiveDatePreset);
+    Promise.all(visibleOffices.map(async ({id, name}) => {
+      const locationId = getLocationIdByOfficeId(id);
+      let netProduction = null;
+      if (locationId) {
+        try {
+          const raw = await ascendApi.getProduction(period.startDate, period.endDate, locationId);
+          const value = raw?.netProduction ?? raw?.net_production;
+          if ((typeof value === 'number' || (typeof value === 'string' && value.trim())) && Number.isFinite(Number(value))) {
+            netProduction = Number(value);
+          }
+        } catch { /* An unobserved value remains unavailable for this office. */ }
       }
-    };
-
-    loadOfficeProduction();
-    return () => { cancelled = true; };
-  }, [effectiveDatePreset, effectiveOfficeIds, canUseGlobalToggle, refreshKey]);
+      return {id, name, netProduction};
+    })).then(rows => { if (current) setProductionResult({key:productionKey, rows}); });
+    return () => { current = false; };
+  }, [productionKey, scopedSubject, canUseGlobalToggle, visibleOffices, effectiveDatePreset]);
 
   // Current month/year for PDF
   const now = new Date();
@@ -656,7 +560,7 @@ const ExecutiveOverview = () => {
             (o) => o?.id === officeProd?.id || o?.office_id === officeProd?.id
           );
 
-          const netProd = Math.abs(parseFloat(officeProd?.netProduction ?? 0));
+          const netProd = officeProd.netProduction == null ? null : Math.abs(officeProd.netProduction);
           const totalColl = matchingBreakdown?.totalCollections != null
             ? Math.abs(parseFloat(matchingBreakdown?.totalCollections))
             : matchingBreakdown?.collection != null
@@ -853,9 +757,7 @@ const ExecutiveOverview = () => {
             {/* EOD Analytics Real-Time Indicator */}
             <div className="mt-3">
               <EODAnalyticsIndicator
-                lastPostedAt={lastPostedAt}
-                lastPostedOffice={lastPostedOffice}
-                pendingCount={eodPendingCount}
+                {...eod}
                 officeCount={effectiveOfficeIds?.length}
               />
             </div>
@@ -870,8 +772,8 @@ const ExecutiveOverview = () => {
               onToggle={() => setComparisonMode(!comparisonMode)}
             />
             <ConnectionStatus
-              isConnected={isConnected}
-              lastUpdate={lastUpdate}
+              isConnected={rtConnected}
+              huddleWatermark={huddleWatermark}
             />
             {/* Export PDF button — visible to super admin and regional roles */}
             {canViewGrowthTab && (
@@ -952,9 +854,9 @@ const ExecutiveOverview = () => {
         ) : accessibleOffices?.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <Icon name="Building2" size={48} className="text-muted-foreground mb-4" />
-            <h3 className="text-lg font-semibold text-foreground mb-2">No Office Assigned</h3>
+            <h3 className="text-lg font-semibold text-foreground mb-2">{officeSubject ? 'No offices available' : 'Office list unavailable'}</h3>
             <p className="text-sm text-muted-foreground max-w-sm">
-              You are not currently assigned to any office. Please contact your administrator.
+              {officeSubject ? 'No offices were returned for this account.' : 'Your office assignments could not be verified.'}
             </p>
           </div>
         ) : activeTab === 'monthly-growth' && canViewGrowthTab ? (
@@ -1084,12 +986,17 @@ const ExecutiveOverview = () => {
               </div>
             )}
 
+            {scopedSubject && scopedOfficeIds.length > 0 && !canLoadCombined && (
+              <p role="status" className="mb-4 text-sm text-muted-foreground">
+                Combined Dentrix metrics are unavailable for this selection. Choose a mapped office to view its report.
+              </p>
+            )}
             {/* Quick Action Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
               {[
-                { label: 'Pending Approvals', icon: 'Clock', route: '/pending-approvals', color: 'text-red-600', bg: 'bg-red-50 border-red-200 hover:bg-red-100', desc: 'Review entries', count: quickCounts?.pendingApprovals },
+                { label: 'Pending Approvals', icon: 'Clock', route: '/pending-approvals', color: 'text-red-600', bg: 'bg-red-50 border-red-200 hover:bg-red-100', desc: 'Review entries', count: eod.pendingCount },
                 { label: 'Tasks', icon: 'CheckSquare', route: '/team-assignments', color: 'text-blue-600', bg: 'bg-blue-50 border-blue-200 hover:bg-blue-100', desc: 'Team assignments', count: quickCounts?.tasks },
-                { label: 'Morning Huddle', icon: 'Sun', route: '/daily-morning-huddle', color: 'text-amber-600', bg: 'bg-amber-50 border-amber-200 hover:bg-amber-100', desc: 'Daily huddle', count: quickCounts?.huddles },
+                { label: 'Morning Huddle', icon: 'Sun', route: '/daily-morning-huddle', color: 'text-amber-600', bg: 'bg-amber-50 border-amber-200 hover:bg-amber-100', desc: dailyHuddles.state === 'ready' ? `${dailyHuddles.submitted} submitted or approved today` : (dailyHuddles.state === 'loading' ? 'Loading huddles…' : 'Huddle count unavailable'), count: null },
                 { label: 'EOD Report', icon: 'ClipboardList', route: '/daily-entry-form', color: 'text-emerald-600', bg: 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100', desc: 'Submit daily entry', count: null },
                 { label: 'Reports', icon: 'FileBarChart', route: '/reports', color: 'text-purple-600', bg: 'bg-purple-50 border-purple-200 hover:bg-purple-100', desc: 'P&L & analytics', count: null },
               ]?.map(action => (
@@ -1550,7 +1457,7 @@ const ExecutiveOverview = () => {
             {!kpiLoading && (kpiData?.totalEntries === 0) && (
               <div className="flex items-center gap-2 px-4 py-3 bg-muted/40 border border-border rounded-lg">
                 <Icon name="Info" size={14} className="text-muted-foreground flex-shrink-0" />
-                <p className="text-xs text-muted-foreground">No data for this period. All values shown as zero.</p>
+                <p className="text-xs text-muted-foreground">No EOD entries were reported for this period. Dentrix financial metrics have a separate source.</p>
               </div>
             )}
             {kpiLoading || kpiData?.totalEntries > 0 ? <div className="mb-6 md:mb-8" /> : null}
@@ -1587,7 +1494,7 @@ const ExecutiveOverview = () => {
                           <Icon name="Building2" size={12} color="var(--color-primary)" />
                           <p className="text-xs font-semibold text-foreground truncate">{office?.name}</p>
                         </div>
-                        <p className="text-base font-bold text-foreground">{fmt(office?.netProduction)}</p>
+                        <p className="text-base font-bold text-foreground">{office.netProduction == null ? 'Unavailable' : fmt(office.netProduction)}</p>
                         <p className="text-[10px] text-muted-foreground mt-0.5">Net Production</p>
                       </div>
                     ))}
@@ -1643,7 +1550,7 @@ const ExecutiveOverview = () => {
             {/* Render one card per selected office so multi-office selections are not silently collapsed to first office */}
             <div className={`space-y-4 mb-6 md:mb-8 rounded-xl transition-all duration-300 ${isPulsing ? 'animate-pulse-flash' : ''}`}>
               {visibleOffices?.length > 0 ? (
-                visibleOffices?.slice(0, 4)?.map(office => (
+                visibleOffices.map(office => (
                   <div key={office?.id} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {visibleOffices?.length > 1 && (
                       <div className="col-span-full flex items-center gap-1.5 text-xs font-semibold text-muted-foreground mb-1">
@@ -1653,32 +1560,21 @@ const ExecutiveOverview = () => {
                     )}
                     <ScheduledProductionCard
                       key={`sched-${office?.id}-${refreshKey}`}
-                      officeId={office?.id}
+                      data={huddleFor(office.id)}
                     />
                     <ChecklistCompletionGauge
                       key={`checklist-${office?.id}-${refreshKey}`}
-                      officeId={office?.id}
+                      data={huddleFor(office.id)}
                     />
                   </div>
                 ))
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <ScheduledProductionCard
-                    key={`sched-${refreshKey}`}
-                    officeId={accessibleOffices?.[0]?.id}
-                  />
-                  <ChecklistCompletionGauge
-                    key={`checklist-${refreshKey}`}
-                    officeId={accessibleOffices?.[0]?.id}
-                  />
-                </div>
-              )}
+              ) : <p className="text-sm text-muted-foreground">{officesLoading ? 'Loading offices…' : 'No office available for huddle reporting'}</p>}
             </div>
 
             <div className="flex items-center justify-center gap-2 p-4 bg-muted/50 rounded-lg border border-border">
               <Icon name="Info" size={16} className="text-muted-foreground" />
               <p className="text-xs md:text-sm text-muted-foreground">
-                {rtConnected ? 'Live data — updates in real-time.' : 'Data refreshes automatically every 15 minutes.'} Last update: {lastUpdate}
+                {rtConnected ? 'Dashboard subscription connected.' : 'Dashboard subscription disconnected.'} Latest visible huddle update today: {huddleWatermark}. Other dashboard sources have separate refresh schedules.
               </p>
             </div>
           </>

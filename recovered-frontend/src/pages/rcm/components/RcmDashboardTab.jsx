@@ -1,3 +1,5 @@
+import {useAuth} from '../../../contexts/AuthContext';
+import {canReadRawRegisters} from '../../../config/ownerRegister';
 /**
  * RcmDashboardTab.jsx
  * ─────────────────────────────────────────────────────────────────────────────
@@ -45,7 +47,7 @@ import {
   fetchPatientBalances,
   fetchGuarantorReconciliation,
   fetchPosCollections,
-  fetchCollectionRefunds,
+  fetchRcmRefundTotals,
   fetchDashboardDailyComparison,
   fetchDashboardEassistStatus,
   fetchDashboardDentrixDailySummary,
@@ -905,6 +907,9 @@ const PatientBalancesSection = ({ officeId, dateRange, refreshKey, onBalancesTab
 //    - No fake zeros
 
 const CollectionsSection = ({ dateRange, officeId, refreshKey, onPosTabLink, onRefundTabLink, onDailyTabLink, enabled, showFieldAudit }) => {
+  const registerProfile = useAuth().userProfile;
+  const canReadRefunds = canReadRawRegisters(registerProfile);
+  const canReadRefundTotals = registerProfile?.__nuCanReadRefundTotals === true;
   const [posData, setPosData] = useState(null);
   const [posLoading, setPosLoading] = useState(true);
   const [posError, setPosError] = useState(null);
@@ -945,12 +950,11 @@ const CollectionsSection = ({ dateRange, officeId, refreshKey, onPosTabLink, onR
     setRefundError(null);
     try {
       const result = await withTimeout(
-        fetchCollectionRefunds({
+        fetchRcmRefundTotals({
           start: dateRange?.start,
           end: dateRange?.end,
           officeId: officeId || null,
-          page: 1,
-          pageSize: 1,
+
         }),
         30000,
         'Collection Refunds'
@@ -987,10 +991,10 @@ const CollectionsSection = ({ dateRange, officeId, refreshKey, onPosTabLink, onR
   useEffect(() => {
     if (enabled) {
       loadPos();
-      loadRefunds();
+      if (canReadRefundTotals) loadRefunds();
       loadDaily();
     }
-  }, [enabled, loadPos, loadRefunds, loadDaily]);
+  }, [enabled, loadPos, loadRefunds, loadDaily, canReadRefundTotals]);
 
   // ── V468: POS Collections — broadened field mapping ───────────────────────
   // fetchPosCollections returns { rows, pagination, metadata, summary, _rawResponse }
@@ -1223,7 +1227,7 @@ const CollectionsSection = ({ dateRange, officeId, refreshKey, onPosTabLink, onR
   return (
     <div className="bg-card rounded-xl border border-border p-5">
       <SectionHeader
-        title="Collections / Refunds / Operational Trend"
+        title={canReadRefundTotals ? "Collections / Refunds / Operational Trend" : "Collections / Operational Trend"}
         sourceNote={null}
         onTabLink={null}
         tabLinkLabel={null}
@@ -1283,7 +1287,7 @@ const CollectionsSection = ({ dateRange, officeId, refreshKey, onPosTabLink, onR
         )}
 
         {/* Refunds */}
-        {!enabled || refundLoading ? (
+        {!canReadRefundTotals ? null : !enabled || refundLoading ? (
           <><SkeletonCard /><SkeletonCard /></>
         ) : refundError ? (
           <div className="col-span-2">
@@ -1298,14 +1302,14 @@ const CollectionsSection = ({ dateRange, officeId, refreshKey, onPosTabLink, onR
               subLabel={
                 <span>
                   Dentrix adjustment ledger
-                  {onRefundTabLink && (
+                  {canReadRefunds && onRefundTabLink && (
                     <button onClick={onRefundTabLink} className="ml-1 text-primary hover:underline">→ View tab</button>
                   )}
                 </span>
               }
               color="bg-red-500"
               warning={refTotal === null ? 'Refund total field not present in response — backend gap' : undefined}
-              auditPanel={
+              auditPanel={canReadRefunds &&
                 <FieldAuditPanel
                   label="refund total"
                   rawResponse={refRawForAudit}
@@ -1321,7 +1325,7 @@ const CollectionsSection = ({ dateRange, officeId, refreshKey, onPosTabLink, onR
               value={formatCurrencyOrNA(refPatient)}
               color="bg-rose-400"
               warning={refPatient === null ? 'Patient refund field not present in response — backend gap' : undefined}
-              auditPanel={
+              auditPanel={canReadRefunds &&
                 <FieldAuditPanel
                   label="patient refunds"
                   rawResponse={refRawForAudit}
@@ -1968,6 +1972,13 @@ const DataSourceStatusSection = ({ officeId, refreshKey, onEassistTabLink, onDen
  * Phase 3 — fires after 400ms (slow Dentrix live snapshot calls):
  *   Official A/R Snapshot, True Patient Balances
  */
+function ScopedCollectionsSection(props) {
+  const {user,userProfile,loading,profileLoading,profileGateStatus}=useAuth();
+  if (loading || profileLoading || profileGateStatus !== 'ok' || !user?.id || user.id !== userProfile?.id) return null;
+  const key = [user.id,userProfile.role,props.officeId || '',props.dateRange?.start || '',props.dateRange?.end || ''].join('|');
+  return <CollectionsSection key={key} {...props} />;
+}
+
 const RcmDashboardTab = ({ dateRange, officeId, refreshKey, offices, onTabChange }) => {
   const officeLabel = officeId
     ? (offices?.find(o => o?.id === officeId)?.name || 'Selected Office')
@@ -2072,7 +2083,7 @@ const RcmDashboardTab = ({ dateRange, officeId, refreshKey, offices, onTabChange
       />
 
       {/* Section 5 — Collections / Refunds / Operational Trend (Phase 1) */}
-      <CollectionsSection
+      <ScopedCollectionsSection
         dateRange={dateRange}
         officeId={officeId}
         refreshKey={refreshKey}

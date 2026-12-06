@@ -46,7 +46,7 @@ export async function notifyRCMNewMonthlyRequest(batchData, officeName, requestM
 
     if (error || !rcmUsers?.length) return;
 
-    const APP_URL = 'https://nudentalr1699.builtwithrocket.new';
+    const APP_URL = 'https://nudashboard.com';
     const deepLink = `${APP_URL}/rcm-dashboard`;
 
     const subject = `📋 New Monthly Request — ${officeName} ${requestMonth}`;
@@ -102,7 +102,7 @@ export async function notifyRCMUrgentRequest(urgentReq, officeName, submittedByN
               needed_by_date: urgentReq?.needed_by_date || 'ASAP',
               reason: urgentReq?.reason_notes || '',
               patient_care_impact: urgentReq?.patient_care_impact || '',
-              app_url: 'https://nudentalr1699.builtwithrocket.new',
+              app_url: 'https://nudashboard.com',
             },
           },
         })
