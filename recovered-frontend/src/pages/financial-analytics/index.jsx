@@ -45,7 +45,34 @@ export const getFinancialTrendPeriods = (endDate) => {
   });
 };
 
+const FinancialAnalyticsLoading = () => (
+  <div className="min-h-screen bg-background flex items-center justify-center">
+    <div className="flex flex-col items-center gap-3">
+      <svg className="animate-spin h-8 w-8 text-primary" fill="none" viewBox="0 0 24 24">
+        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+      </svg>
+      <p className="text-sm text-muted-foreground">Loading Financial Analytics…</p>
+    </div>
+  </div>
+);
+
+export const canViewFinancialAnalytics = (userProfile, hasPermission) =>
+  userProfile?.role === 'super_admin' || hasPermission('analytics:financial_view') || hasPermission('finance.finance.view');
+
+// Page gate: the analytics content (and every request it makes) mounts only
+// after permissions have loaded and only for an account allowed to see it.
 const FinancialAnalytics = () => {
+  const { userProfile } = useAuth();
+  const permissions = useRolePermissions();
+  if (permissions.loading) return <FinancialAnalyticsLoading />;
+  if (!canViewFinancialAnalytics(userProfile, permissions.hasPermission)) {
+    return <AccessDenied message="Financial Analytics is restricted. Contact your administrator to request access." />;
+  }
+  return <FinancialAnalyticsContent permissions={permissions} />;
+};
+
+const FinancialAnalyticsContent = ({ permissions }) => {
   // ── Staged filter state (what the user is editing in the panel) ──────────
   const [selectedOffices, setSelectedOffices] = useState(['all']);
   const [selectedProviders, setSelectedProviders] = useState(['all']);
@@ -74,7 +101,7 @@ const FinancialAnalytics = () => {
   const [activeSectionTab, setActiveSectionTab] = useState('analytics');
   const { userProfile } = useAuth();
   const navigate = useNavigate();
-  const { hasPermission, loading: permLoading, permissionsMap } = useRolePermissions();
+  const { hasPermission, loading: permLoading, permissionsMap } = permissions;
   const { selectedOfficeId, canSwitchOffice } = useOffice();
   const [goalData, setGoalData] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -149,8 +176,6 @@ const FinancialAnalytics = () => {
     return () => window.removeEventListener('fa:switchTab', handleSwitchTab);
   }, []);
 
-  // Page-level guard: replace navigate redirect with AccessDenied panel
-  // (handled below as inline render guard after permLoading check)
 
   // Sync office filter with user's assigned office for single-office users
   React.useEffect(() => {
@@ -338,24 +363,8 @@ const FinancialAnalytics = () => {
     }
   };
 
-  if (permLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <svg className="animate-spin h-8 w-8 text-primary" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-          </svg>
-          <p className="text-sm text-muted-foreground">Loading Financial Analytics…</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Page-level guard: show AccessDenied panel instead of redirect
-  if (!isSuperAdmin && !hasPermission('analytics:financial_view') && !hasPermission('finance.finance.view')) {
-    return <AccessDenied message="Financial Analytics is restricted. Contact your administrator to request access." />;
-  }
+  // The FinancialAnalytics gate above mounts this content only after
+  // permissions have loaded and only for an allowed account.
 
   return (
     <div className="min-h-screen bg-background">
