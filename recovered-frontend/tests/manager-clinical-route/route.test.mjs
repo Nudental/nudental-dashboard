@@ -27,7 +27,7 @@ const layoutDir = path.join(src, 'components/layout');
 // the office-scope service and the follow-up destination helper. Explicit
 // stubs: account, office, toast, database, birthday hook. Everything else in
 // the layout chrome is an inert universal stub.
-const REAL = /OfficeMonthlyReport$|config\/managerReportRoute$|config\/clinicalAccess$|services\/rcmReview$|patient-follow-up\/destination$/;
+const REAL = /OfficeMonthlyReport$|config\/managerReportRoute$|config\/clinicalAccess$|(^|\/)communicationsAccess$|services\/rcmReview$|patient-follow-up\/destination$/;
 const EXPLICIT = /contexts\/(AuthContext|OfficeContext|ToastContext)$|lib\/supabase$|hooks\/useBirthdayCheck$/;
 const plugin = { name: 'route-stubs', setup(b) {
   b.onResolve({ filter: /.*/ }, (a) => {
@@ -277,9 +277,16 @@ test('clinical manager: financial entry points redirect or deny before any page 
     assert.equal(rpcOffices(r.calls).length, 0, p);
     await r.unmount();
   }
-  for (const p of ['/purchasing-records', '/rcm-dashboard', '/my-office-scorecard', '/office-texts', '/change-password']) {
+  for (const p of ['/purchasing-records', '/rcm-dashboard', '/my-office-scorecard', '/change-password']) {
     const r = await render(current, { path: p, profile: rcm });
     assert.equal(r.outlet, `OUTLET ${p}`, p);
+    await r.unmount();
+  }
+  // The clinical route shell never grants messaging: the communications
+  // entitlement decides, and the clinical role has none.
+  for (const p of ['/office-texts', '/internal-campaigns', '/Office-Texts/']) {
+    const r = await render(current, { path: p, profile: rcm });
+    assert.equal(r.outlet, null, p); assert.equal(r.heading, 'Access denied', p);
     await r.unmount();
   }
 });

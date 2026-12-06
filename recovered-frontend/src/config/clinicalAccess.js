@@ -1,9 +1,14 @@
+import { isCommunicationsPath } from './communicationsAccess';
+
 // The clinical role can use office operations and purchasing without loading mixed financial reports.
+// Office Texts / Internal Campaigns are not clinical routes: the route shell
+// never grants messaging; clinicalRoute reports 'communications' and the
+// communications entitlement decides (none for the clinical role today).
 const clinicalPaths = new Set([
   '/my-office-scorecard', '/operations', '/rcm-dashboard', '/purchasing-records',
   '/my-inventory-scans', '/inventory-dashboard', '/unified-inventory-dashboard',
   '/bone-and-tissue-inventory', '/implant-inventory-management', '/request-supplies',
-  '/patient-follow-up', '/office-calls', '/office-texts', '/internal-campaigns',
+  '/patient-follow-up', '/office-calls',
   '/daily-morning-huddle', '/huddle-history', '/huddle-analytics', '/huddle-approvals',
   '/team-assignments', '/staff-directory', '/profile', '/settings', '/help/manual',
   '/change-password', '/otp-challenge',
@@ -12,6 +17,7 @@ const clinicalPaths = new Set([
 export function clinicalRoute(path) {
   const normalized = (path || '/').toLowerCase().replace(/\/+$/, '') || '/';
   if (['/', '/executive-overview', '/office-performance', '/kpis'].includes(normalized)) return 'scorecard';
+  if (isCommunicationsPath(normalized)) return 'communications';
   return clinicalPaths.has(normalized) ? 'open' : 'restricted';
 }
 

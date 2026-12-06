@@ -22,7 +22,7 @@ const MetricRow = ({ label, actual, goal, pct, badge, fmtFn, benchmark }) => (
     <div className="text-sm text-muted-foreground">{label}</div>
     <div className="flex items-center gap-3">
       <div className="text-right">
-        <div className="text-sm font-semibold text-foreground">{fmtFn ? fmtFn(actual) : (actual !== null ? fmtPct(actual) : '—')}</div>
+        <div className="text-sm font-semibold text-foreground">{actual === null || actual === undefined || !isFinite(actual) ? '—' : (fmtFn ? fmtFn(actual) : fmtPct(actual))}</div>
         {goal !== undefined && goal !== null && goal > 0 && (
           <div className="text-xs text-muted-foreground">Goal: {fmtFn ? fmtFn(goal) : goal}</div>
         )}

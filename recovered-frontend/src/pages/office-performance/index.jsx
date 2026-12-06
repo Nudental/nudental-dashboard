@@ -27,6 +27,7 @@ import DentrixDataSourceBanner from '../../components/DentrixDataSourceBanner';
 import DentrixYearComparisonPanel from './components/DentrixYearComparisonPanel';
 import { fetchWFAmexOperatingExpenses } from '../../services/expenseReportService';
 import { AccessDenied } from '../../hooks/useRbacGuard';
+import StaffOfficeScorecard from '../staff-office-scorecard';
 import { exportIndividualReport } from '../../services/reportExportService';
 
 // ─── V281: Null-preserving parse helpers ─────────────────────────────────────
@@ -59,10 +60,10 @@ const fmtCount = (val) => {
 };
 // ─────────────────────────────────────────────────────────────────────────────
 
-const OfficePerformance = () => {
+const OfficePerformanceContent = () => {
   const { user, userProfile, profileLoading } = useAuth();
   const navigate = useNavigate();
-  const { hasPermission, loading: permLoading, permissionsMap } = useRolePermissions();
+  const { hasPermission, loading: permLoading } = useRolePermissions();
   const [selectedOffice, setSelectedOffice] = useState(null);
   const [selectedRange, setSelectedRange] = useState('this_month');
   const [activeTab, setActiveTab] = useState('revenue');
@@ -92,11 +93,6 @@ const OfficePerformance = () => {
   const canExport = !permLoading && !profileLoading && (
     ['admin', 'super_admin'].includes(userProfile?.role) || hasPermission('resources.reports.individual_export')
   );
-
-  // Page-level guard: replace navigate redirect with AccessDenied panel
-  if (!permLoading && userProfile && permissionsMap && Object.keys(permissionsMap)?.length > 0 && !hasPermission('performance:office_view') && !hasPermission('performance.office_performance.view')) {
-    return <AccessDenied message="Office Performance is restricted. Contact your administrator to request access." />;
-  }
 
   const breadcrumbItems = [
     { label: 'Dashboard', path: '/executive-overview' },
@@ -991,6 +987,44 @@ const OfficePerformance = () => {
       </div>
     </div>
   );
+};
+
+const isActiveApprovedStaff = (profile) =>
+  profile?.role === 'staff' && profile?.is_active === true && profile?.is_approved === true;
+
+// Decide access before mounting any report component. General staff always
+// resolve to the approved StaffOfficeScorecard (verified staff_office_scorecards
+// projection) when active & approved — or deny when inactive/unapproved —
+// BEFORE checking broad Office Performance flags, so a historical broad grant
+// never exposes detailed finance, provider compensation, HR, export, or
+// other-office data to staff. Non-staff roles keep their existing broad rules
+// (without the fail-open empty-map bypass). Under 39e3486,
+// regional_clinical_manager routes to /my-office-scorecard in MainLayout before
+// this page mounts.
+const OfficePerformance = () => {
+  const { user, userProfile } = useAuth();
+  const { hasPermission, loading } = useRolePermissions();
+  const current = Boolean(user?.id && userProfile?.id === user.id);
+  if (!current || loading) {
+    return (
+      <div className="flex items-center justify-center h-64 text-sm text-muted-foreground" role="status">
+        Checking access to Office Performance…
+      </div>
+    );
+  }
+  const principalKey = `${userProfile.id}\0${userProfile.role}`;
+  if (userProfile?.role === 'staff') {
+    if (isActiveApprovedStaff(userProfile)) {
+      return <StaffOfficeScorecard key={principalKey} />;
+    }
+    return <AccessDenied message="Office Performance is restricted. Contact your administrator to request access." />;
+  }
+  const hasBroadAccess =
+    hasPermission('performance:office_view') || hasPermission('performance.office_performance.view');
+  if (hasBroadAccess) {
+    return <OfficePerformanceContent key={principalKey} />;
+  }
+  return <AccessDenied message="Office Performance is restricted. Contact your administrator to request access." />;
 };
 
 export default OfficePerformance;

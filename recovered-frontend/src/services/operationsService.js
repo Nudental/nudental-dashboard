@@ -135,10 +135,44 @@ const safeNum = (v) => {
   return isFinite(n) ? n : null;
 };
 
-function productionAdjustment(report) {
-  if (report?.error || report?.source === 'unavailable') return null;
+// A middleware response that carries an error, or source:"unavailable"
+// (zero-filled because the source is not loaded), has no usable amounts.
+export function reportUnavailable(report) {
+  return report == null || typeof report !== 'object' || Boolean(report?.error) || report?.source === 'unavailable';
+}
+
+// Strict production/collections amount: unavailable report, missing field or
+// malformed value -> null; a true 0 stays 0.
+export function reportAmount(report, field) {
+  if (reportUnavailable(report)) return null;
+  return financialAmount(report?.[field]);
+}
+
+export function productionAdjustment(report) {
+  if (reportUnavailable(report)) return null;
   return financialAmount(report?.adjustments ?? report?.totalProductionAdjustments);
 }
+
+// Cross-office total that is only reported when every expected office has a
+// usable value. An incomplete total is withheld (value null) and carries its
+// coverage so the screen can say "n of m offices" instead of presenting a
+// partial sum as the full total. A true 0 counts as a reported value.
+export function completeTotal(values, expected = values?.length ?? 0) {
+  const list = Array.isArray(values) ? values : [];
+  const usable = list.filter((v) => typeof v === 'number' && Number.isFinite(v));
+  const covered = usable.length;
+  const complete = expected > 0 && covered === expected && list.length === expected;
+  return {
+    value: complete ? usable.reduce((a, b) => a + b, 0) : null,
+    covered,
+    expected,
+    complete,
+  };
+}
+
+// Coverage label for a withheld total, e.g. "Incomplete: 3 of 4 offices".
+export const fmtCoverage = (total) =>
+  `Incomplete: ${total?.covered ?? 0} of ${total?.expected ?? 0} office${total?.expected === 1 ? '' : 's'}`;
 
 const ALL_KNOWN_OFFICE_IDS = Object.keys(LOCATION_ID_MAP);
 
@@ -177,17 +211,13 @@ export const fetchOfficesHeatmap = async ({ startYear, startMonth, endYear, endM
       const collData = collResult?.status === 'fulfilled' ? collResult?.value : null;
       const patientsData = patientsResult?.status === 'fulfilled' ? patientsResult?.value : null;
 
-      let grossProduction = prodData !== null ? safeNum(prodData?.grossProduction) : null;
-      let netProduction = prodData !== null ? safeNum(prodData?.netProduction) : null;
+      let grossProduction = reportAmount(prodData, 'grossProduction');
+      let netProduction = reportAmount(prodData, 'netProduction');
       const adjustments = productionAdjustment(prodData);
-      let totalCollections = collData !== null ? safeNum(collData?.totalCollections) : null;
-      let newPatients = patientsData !== null ? safeNum(patientsData?.newPatients) : null;
-      let activePatients = patientsData !== null
-        ? (safeNum(patientsData?.activePatients) ?? safeNum(patientsData?.uniquePatients) ?? null)
-        : null;
-      const uniquePatients = patientsData !== null
-        ? (safeNum(patientsData?.uniquePatients) ?? safeNum(patientsData?.activePatients) ?? null)
-        : null;
+      let totalCollections = reportAmount(collData, 'totalCollections');
+      let newPatients = reportAmount(patientsData, 'newPatients');
+      let activePatients = reportAmount(patientsData, 'activePatients') ?? reportAmount(patientsData, 'uniquePatients');
+      const uniquePatients = reportAmount(patientsData, 'uniquePatients') ?? reportAmount(patientsData, 'activePatients');
 
       return {
         office_id: officeId,
@@ -206,7 +236,20 @@ export const fetchOfficesHeatmap = async ({ startYear, startMonth, endYear, endM
     })
   );
 
-  return results?.filter((r) => r?.status === 'fulfilled')?.map((r) => r?.value);
+  // Keep every requested office: a whole-office failure is an unavailable row,
+  // not a silently missing office, so totals can report their coverage.
+  return results?.map((r, idx) => (r?.status === 'fulfilled' ? r?.value : {
+    office_id: targetOfficeIds?.[idx],
+    grossProduction: null,
+    netProduction: null,
+    adjustments: null,
+    totalCollections: null,
+    newPatients: null,
+    activePatients: null,
+    uniquePatients: null,
+    brokenAppointments: null,
+    _apiError: true,
+  }));
 };
 
 // Fetch prior period data for YoY comparison
@@ -276,7 +319,7 @@ export const fetchProductionDetails = async ({ startYear, startMonth, endYear, e
         ]);
         if (ppResult?.status === 'fulfilled') providerPerfData = ppResult?.value;
         if (prodResult?.status === 'fulfilled' && prodResult?.value) {
-          officeNetProduction = safeNum(prodResult?.value?.netProduction);
+          officeNetProduction = reportAmount(prodResult?.value, 'netProduction');
         }
       } catch (e) {
         console.warn(`Stage 4B-4: fetch failed for office ${officeId}:`, e);
@@ -895,8 +938,8 @@ export const fetchScorecardData = async ({ year, month, officeIds = [] }) => {
 
       if (prodResult?.status === 'fulfilled' && prodResult?.value) {
         const p = prodResult?.value;
-        netProduction = safeNum(p?.netProduction);
-        grossProduction = safeNum(p?.grossProduction);
+        netProduction = reportAmount(p, 'netProduction');
+        grossProduction = reportAmount(p, 'grossProduction');
         productionAdjustments = productionAdjustment(p);
       }
 
@@ -905,7 +948,7 @@ export const fetchScorecardData = async ({ year, month, officeIds = [] }) => {
 
       if (collResult?.status === 'fulfilled' && collResult?.value) {
         const c = collResult?.value;
-        totalCollections = safeNum(c?.totalCollections);
+        totalCollections = reportAmount(c, 'totalCollections');
       }
 
       // Patient fields — null on failure or missing field
@@ -914,9 +957,9 @@ export const fetchScorecardData = async ({ year, month, officeIds = [] }) => {
 
       if (patientsResult?.status === 'fulfilled' && patientsResult?.value) {
         const pt = patientsResult?.value;
-        newPatients = safeNum(pt?.newPatients);
+        newPatients = reportAmount(pt, 'newPatients');
         // Dentrix may return activePatients or uniquePatients — prefer activePatients
-        activePatients = safeNum(pt?.activePatients) ?? safeNum(pt?.uniquePatients) ?? null;
+        activePatients = reportAmount(pt, 'activePatients') ?? reportAmount(pt, 'uniquePatients');
       }
 
       // Stage 4B-4: Doctor/Hygiene split from provider-performance

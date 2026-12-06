@@ -22,6 +22,27 @@ export function communicationsAccess(profile) {
   return null;
 }
 
+// The two communications destinations. Every navigation surface (sidebar,
+// search, the clinical route shell) decides them with communicationsAccess
+// only: no role list, permission key or route allowlist can grant messaging.
+export const COMMUNICATIONS_ROUTES = Object.freeze({
+  'office-texts': '/office-texts',
+  'internal-campaigns': '/internal-campaigns',
+});
+const COMMUNICATIONS_PATHS = new Set(Object.values(COMMUNICATIONS_ROUTES));
+
+export function isCommunicationsPath(pathname) {
+  const path = String(pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+  return COMMUNICATIONS_PATHS.has(path);
+}
+
+// null: not a communications item (other rules apply).
+// true/false: the communications entitlement decides, and nothing else.
+export function communicationsNavVisible(item, profile) {
+  if (!item || !(Object.hasOwn(COMMUNICATIONS_ROUTES, item.id) || isCommunicationsPath(item.route))) return null;
+  return communicationsAccess(profile) !== null;
+}
+
 // Portal office keys, as followupDestination already accepts them.
 const OFFICE_KEYS = {
   '220372a5-afae-49c9-8a0c-f4c0717ff352': 'eatontown',
