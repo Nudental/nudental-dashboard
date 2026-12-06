@@ -63,6 +63,7 @@
 @@ -803,0 +850 @@
 +    return result
 @@ -861,0 +909,19 @@
++    coverage_days = set()
 +    def observe_control(call, *args):
 +        try:
 +            return call(*args)
@@ -81,13 +82,11 @@
 +                    log.error("Unable to persist partial eAssist run status")
 +            log.error("eAssist control store unavailable; missing scan stopped")
 +            raise
-+    disputed_offices = set()
 @@ -878 +944 @@
 -        action, office, report_dt, status = process_email(msg, run_id, dry_run)
 +        action, office, report_dt, status = observe_control(process_email, msg, run_id, dry_run)
-@@ -880,0 +947,9 @@
+@@ -880,0 +947,8 @@
 +        if action in ("disputed", "disputed_existing", "disputed_preview"):
-+            disputed_offices.update(office)
 +            if action == "disputed":
 +                stats["conflict"] += 1
 +            elif action == "disputed_existing":
@@ -95,24 +94,35 @@
 +            if report_dt:
 +                stats["dates_seen"].add(report_dt)
 +            continue
-@@ -909,0 +985,3 @@
+@@ -909,0 +984,3 @@
++            coverage_days.add(target_date)
 +            if observe_control(eassist_missing_state, office, target_date) == "disputed":
-+                disputed_offices.add(office)
 +                continue
-@@ -916,2 +994,2 @@
+@@ -916,2 +993,2 @@
 -                    insert_missing_placeholder(office, target_date, run_id, dry_run)
 -                    stats["missing"] += 1
 +                    if observe_control(insert_missing_placeholder, office, target_date, run_id, dry_run):
 +                        stats['missing'] += 1
-@@ -932,0 +1011,3 @@
+@@ -932,0 +1010,3 @@
++                    coverage_days.add(current)
 +                    if observe_control(eassist_missing_state, office, current) == "disputed":
-+                        disputed_offices.add(office)
 +                        continue
-@@ -936,2 +1017,2 @@
+@@ -936,2 +1016,2 @@
 -                        insert_missing_placeholder(office, current, run_id, dry_run)
 -                        stats["missing"] += 1
 +                        if observe_control(insert_missing_placeholder, office, current, run_id, dry_run):
 +                            stats['missing'] += 1
-@@ -953 +1034 @@
+@@ -941,0 +1022,8 @@
++    office_states = {
++        practice: {observe_control(eassist_missing_state, practice, day) for day in coverage_days}
++        for practice in EXPECTED_OFFICES
++    }
++    offices_missing = sorted(practice for practice, states in office_states.items()
++                            if states & {"absent", "missing"})
++    offices_covered = sorted(practice for practice, states in office_states.items()
++                            if states == {"reported"})
+@@ -952,2 +1040,2 @@
+-        "offices_covered": list(stats["offices_seen"]),
 -        "offices_missing": [o for o in EXPECTED_OFFICES if o not in stats["offices_seen"]],
-+        "offices_missing": [o for o in EXPECTED_OFFICES if o not in stats["offices_seen"] and o not in disputed_offices],
++        "offices_covered": offices_covered,
++        "offices_missing": offices_missing,

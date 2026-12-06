@@ -6,6 +6,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import re
 import shutil
 import subprocess
 import sys
@@ -93,8 +94,9 @@ def rehearse(capture):
             return [{"id":"synthetic-log"}]
         if table=="eassist_daily_reports":
             office = next((o for o in OFFICES if o in query), None)
-            if office and normal.get((office,DAY.isoformat())):
-                return [{"parser_status":normal[(office,DAY.isoformat())]}]
+            m = re.search(r"report_date=eq\.(\d{4}-\d{2}-\d{2})",query)
+            if office and m and normal.get((office,m[1])):
+                return [{"parser_status":normal[(office,m[1])]}]
         return []
     sync=types.ModuleType("sync_logger")
     sync.start_sync_run=sync.finish_sync_run=sync.fail_sync_run=lambda *a,**k:None
@@ -130,6 +132,18 @@ def rehearse(capture):
         ledger[("Eatontown",DAY.isoformat(),"synthetic-1")]="validated"
         ns["run_ingestion"]("primary")
         record("validated conflict never automatically replays report",("Eatontown",DAY.isoformat()) not in normal)
+        messages.append({"subject":"Daily Report from Brick","id":"synthetic-1","date":"Tue, 8 Jan 2030 09:00:00 +0000"})
+        r=ns["run_ingestion"]("retry")
+        record("reread does not mask the rejected office's missing day","Brick" in summary[-1]["offices_missing"] and "Eatontown" not in summary[-1]["offices_missing"])
+        messages.clear()
+        normal[("Barnegat",DAY.isoformat())]="reported"
+        ns["run_ingestion"]("retry")
+        record("prior report counts as covered without seeing mail again",summary[-1]["offices_covered"]==["Barnegat"] and "Barnegat" not in summary[-1]["offices_missing"])
+        next_day=DAY+dt.timedelta(days=1)
+        normal[("Barnegat",next_day.isoformat())]="reported"
+        ns["run_ingestion"]("backfill",DAY,next_day)
+        record("dispute on day one cannot hide missing day two","Eatontown" in summary[-1]["offices_missing"] and normal.get(("Eatontown",next_day.isoformat()))=="missing")
+        record("all-days coverage uses observed source records",summary[-1]["offices_covered"]==["Barnegat"])
         messages.append({"subject":"Daily Report from Brick","id":"synthetic-2","date":"Tue, 8 Jan 2030 09:00:00 +0000"})
         before=ledger.copy(),normal.copy()
         ns["run_ingestion"]("primary",dry_run=True)
