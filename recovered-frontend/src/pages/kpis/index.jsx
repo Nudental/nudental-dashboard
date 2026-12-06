@@ -18,6 +18,7 @@ import {
   fetchSpecialtyKpis,
   fetchServiceCategoryFilterOptions,
   fetchSpecialtyProviderKpis,
+  sumCompleteNullable,
 } from '../../services/kpiService';
 import { supabase } from '../../lib/supabase';
 import { ascendApi } from '../../services/ascendApi';
@@ -56,15 +57,14 @@ const KPI_TABS = [
   { id: 'specialty_providers', label: 'Specialty Providers' },
 ];
 
-const sumNumericFields = (items, keys) => {
+export const sumNumericFields = (items, keys) => {
   if (!Array.isArray(items) || items.length === 0) return null;
   if (items.length === 1) return items[0] || null;
   const valid = items.filter((item) => item && typeof item === 'object');
   if (valid.length !== items.length) return null;
   const out = {};
   keys.forEach((key) => {
-    const vals = valid.map((item) => item?.[key]).filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number);
-    out[key] = vals.length === valid.length ? vals.reduce((a, b) => a + b, 0) : null;
+    out[key] = sumCompleteNullable(valid.map((item) => item?.[key]));
   });
   return out;
 };
@@ -330,7 +330,19 @@ const KpisDashboardContent = ({ scopedOffices = [], isOfficeScoped = false }) =>
     const targetLocations = officeIds.length > 0 ? explicitLocationIds : [null];
     const fetchScopedPatients = () => Promise.all(
       targetLocations.map((locId) => ascendApi?.getPatients(startDate, endDate, locId)?.catch(() => null))
-    ).then((items) => sumNumericFields(items, ['newPatients', 'activePatients', 'uniquePatients']));
+    ).then((items) => {
+      // Single-office ([locId]) and practice-wide ([null]) responses stay intact.
+      if (items.length <= 1) return items[0] || null;
+      // Multi-office subset: sum additive newPatients only; distinct active/unique
+      // people cannot be established by summing per-office counts.
+      const additive = sumNumericFields(items, ['newPatients']);
+      return {
+        newPatients: additive?.newPatients ?? null,
+        activePatients: null,
+        uniquePatients: null,
+        activePatientsUnavailableReason: 'multi_office_distinct_patients',
+      };
+    });
     const fetchScopedProduction = () => Promise.all(
       targetLocations.map((locId) => ascendApi?.getProduction(startDate, endDate, locId)?.catch(() => null))
     ).then((items) => sumNumericFields(items, ['grossProduction', 'netProduction', 'net_production', 'adjustments', 'writeOffs']));
