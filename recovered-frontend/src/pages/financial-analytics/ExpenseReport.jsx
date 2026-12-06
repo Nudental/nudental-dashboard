@@ -6,7 +6,7 @@ import Icon from '../../components/AppIcon';
 import { useAuth } from '../../contexts/AuthContext';
 import useRolePermissions from '../../hooks/useRolePermissions';
 import { useNavigate } from 'react-router-dom';
-import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 import {
   fetchExpenseRecords,
   fetchExpenseKPIs,
@@ -284,12 +284,14 @@ async function fetchDentrixDenominators({ startDate, endDate, officeIds = [] }) 
   }
 }
 
-const ExpenseReport = () => {
+const EXPENSE_REPORT_ROLES = ['super_admin', 'admin', 'regional_manager', 'regional_clinical_manager'];
+
+const ExpenseReportContent = () => {
   const { userProfile } = useAuth();
   const navigate = useNavigate();
   const { hasPermission, loading: permLoading } = useRolePermissions();
   const isSuperAdmin = userProfile?.role === 'super_admin';
-  const isAdmin = ['super_admin', 'admin', 'regional_manager', 'regional_clinical_manager']?.includes(userProfile?.role);
+  const isAdmin = EXPENSE_REPORT_ROLES?.includes(userProfile?.role);
 
   const [activeTab, setActiveTab] = useState('overview');
 
@@ -375,11 +377,6 @@ const ExpenseReport = () => {
     { label: 'Financial Analytics', path: '/financial-analytics' },
     { label: 'Expense Report', path: '/financial-analytics/expense-report' },
   ];
-
-  // Page-level guard: show AccessDenied panel instead of redirect
-  if (!permLoading && userProfile && !isSuperAdmin && !hasPermission('finance.expenses.view') && !isAdmin) {
-    return <AccessDenied message="Expense Report is restricted. Contact your administrator to request access." />;
-  }
 
   // Load reference data once
   useEffect(() => {
@@ -1341,5 +1338,19 @@ const ExpenseReport = () => {
     </div>
   );
 };
+
+// Same access rule as before, decided before the page body mounts. Under
+// 39e3486, regional_clinical_manager is blocked in MainLayout before mount.
+const ExpenseReport = () => (
+  <PageAccessGate
+    label="Expense Report"
+    deniedMessage="Expense Report is restricted. Contact your administrator to request access."
+    allow={(profile, hasPermission) =>
+      EXPENSE_REPORT_ROLES.includes(profile?.role) || hasPermission('finance.expenses.view')
+    }
+  >
+    <ExpenseReportContent />
+  </PageAccessGate>
+);
 
 export default ExpenseReport;

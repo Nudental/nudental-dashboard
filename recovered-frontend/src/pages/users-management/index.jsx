@@ -13,8 +13,7 @@ import { usersService, officesService } from '../../services/managementService';
 import { userOfficeService, emailService } from '../../services/emailService';
 import { supabase } from '../../lib/supabase';
 import { useRealtimeSubscription } from '../../hooks/useRealtimeSubscription';
-import useRolePermissions from '../../hooks/useRolePermissions';
-import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 
 const ROWS_PER_PAGE_OPTIONS = [10, 25, 50, 100];
 
@@ -73,10 +72,9 @@ class UsersManagementErrorBoundary extends React.Component {
 }
 
 // ─── Main page component ──────────────────────────────────────────────────
-const UsersManagementPage = () => {
+const UsersManagementPageContent = () => {
   const { userProfile } = useAuth();
   const navigate = useNavigate();
-  const { hasPermission, loading: permLoading } = useRolePermissions();
   const [users, setUsers] = useState([]);
   const [offices, setOffices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -113,11 +111,6 @@ const UsersManagementPage = () => {
   const isSuperAdmin = userProfile?.role === 'super_admin';
   const isAdmin = userProfile?.role === 'admin' || isSuperAdmin;
   const canManageAll = isSuperAdmin || isAdmin;
-
-  // Page-level guard
-  if (!permLoading && userProfile && !isAdmin && !hasPermission('admin.users.view')) {
-    return <AccessDenied message="Users Management is restricted to administrators." />;
-  }
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -739,9 +732,18 @@ const UsersManagementPage = () => {
 };
 
 // ─── Wrapped export with page-level error boundary ────────────────────────
+// Same access rule as before, decided before the page body mounts.
 const UsersManagementPageWithBoundary = () => (
   <UsersManagementErrorBoundary>
-    <UsersManagementPage />
+    <PageAccessGate
+      label="Users Management"
+      deniedMessage="Users Management is restricted to administrators."
+      allow={(profile, hasPermission) =>
+        ['super_admin', 'admin'].includes(profile?.role) || hasPermission('admin.users.view')
+      }
+    >
+      <UsersManagementPageContent />
+    </PageAccessGate>
   </UsersManagementErrorBoundary>
 );
 
