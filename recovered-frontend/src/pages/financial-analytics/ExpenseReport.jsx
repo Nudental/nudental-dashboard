@@ -1,5 +1,5 @@
-import { dashboardFetch as fetch } from '../../lib/dashboardFetch';
-import { DASHBOARD_API_ORIGIN } from '../../config/dashboardEnvironment';
+import { getAccessibleOffices } from '../../services/dashboardService';
+import { expenseOfficeScope, fetchDentrixDenominators } from '../../services/expenseReportAmounts';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Breadcrumb from '../../components/layout/Breadcrumb';
 import Icon from '../../components/AppIcon';
@@ -23,8 +23,6 @@ import {
   formatExpensesForCSV,
   buildDateRange,
 } from '../../services/expenseReportService';
-import { OFFICE_MAP, getLocationIdByOfficeId } from '../../constants/offices';
-import { normalizeOfficeName } from '../../utils/officeNormalizer';
 import { enrichAmexRows } from '../../utils/amexCardMapping';
 
 import ExpenseReportFilters, { getExpenseDateError } from './components/expense-report/ExpenseReportFilters';
@@ -83,17 +81,6 @@ export const DEFAULT_FILTERS = {
 function buildServiceParams(f) {
   const { start, end } = buildDateRange(f?.datePreset, f?.customStart, f?.customEnd);
 
-  // Office → UUID array
-  let officeIds = [];
-  if (f?.office && f?.office !== 'All Offices') {
-    const normalized = normalizeOfficeName(f?.office);
-    if (normalized) {
-      officeIds = Object.entries(OFFICE_MAP)
-        ?.filter(([, meta]) => meta?.name === normalized)
-        ?.map(([id]) => id);
-    }
-  }
-
   const departmentNames = f?.department && f?.department !== 'All' ? [f?.department] : [];
   const categoryNames = f?.category && f?.category !== 'All' ? [f?.category] : [];
   const sourceTypes = f?.sourceType && f?.sourceType !== 'All Sources' ? [f?.sourceType] : [];
@@ -104,7 +91,6 @@ function buildServiceParams(f) {
     startDate: start,
     endDate: end,
     year: new Date(start)?.getFullYear(),
-    officeIds,
     departmentNames,
     categoryNames,
     sourceTypes,
@@ -124,163 +110,6 @@ function debugFilterState(label, appliedFilters, serviceParams) {
     console.log('Office IDs resolved:', serviceParams?.officeIds);
     console.log('Date range:', serviceParams?.startDate, '→', serviceParams?.endDate);
     console.groupEnd();
-  }
-}
-
-// ── DENTRIX DENOMINATOR FETCH ─────────────────────────────────────────────────
-// Fetches grossProduction, netProduction, and totalCollections from Dentrix FastAPI
-// using the same office/date filters as the Expense Report.
-// These are used ONLY as denominators for ratio KPI cards.
-// Dentrix is never an expense source.
-async function fetchDentrixDenominators({ startDate, endDate, officeIds = [] }) {
-  try {
-    const selectedOffices = [...new Set(officeIds)];
-    if (selectedOffices.some(id => !getLocationIdByOfficeId(id))) {
-      throw new Error('Select valid offices to load expense ratio denominators.');
-    }
-    if (selectedOffices.length > 1) {
-      const results = await Promise.all(selectedOffices.map(id =>
-        fetchDentrixDenominators({ startDate, endDate, officeIds: [id] })));
-      const total = field => results.every(result => Number.isFinite(result[field]))
-        ? results.reduce((sum, result) => sum + result[field], 0) : null;
-      return {
-        grossProduction: total('grossProduction'),
-        netProduction: total('netProduction'),
-        totalCollections: total('totalCollections'),
-        error: results.some(result => result.error) ? 'A selected office denominator is unavailable.' : null,
-        diagnostics: {
-          officeIds: selectedOffices,
-          locationIds: selectedOffices.map(getLocationIdByOfficeId),
-          missingFields: results.flatMap((result, index) =>
-            (result.diagnostics?.missingFields || (result.error ? ['fetch_failed'] : []))
-              .map(field => `${selectedOffices[index]}:${field}`)),
-        },
-      };
-    }
-    const API_BASE = DASHBOARD_API_ORIGIN + "/v2";
-    const API_KEY = import.meta.env?.VITE_ASCEND_API_KEY || '';
-    const headers = { 'X-API-Key': API_KEY, 'Content-Type': 'application/json' };
-
-    // An empty selection is the explicit all-office view; selected offices stay scoped.
-    const locationId = selectedOffices.length ? getLocationIdByOfficeId(selectedOffices[0]) : null;
-
-    const withLoc = (url) => {
-      if (!locationId) return url;
-      return `${url}${url?.includes('?') ? '&' : '?'}locationId=${locationId}`;
-    };
-
-    const prodUrl = withLoc(`${API_BASE}/production/summary?startDate=${startDate}&endDate=${endDate}`);
-    const collUrl = withLoc(`${API_BASE}/collections/summary?startDate=${startDate}&endDate=${endDate}`);
-
-    // Diagnostic: log what we're calling (no secrets exposed)
-    if (process.env.NODE_ENV === 'development' || window?.__EXPENSE_DEBUG__) {
-      console.group('[ExpenseReport] fetchDentrixDenominators');
-      console.log('Production URL:', prodUrl);
-      console.log('Collections URL:', collUrl);
-      console.log('officeIds:', officeIds, '→ locationId:', locationId);
-      console.log('startDate:', startDate, 'endDate:', endDate);
-      console.groupEnd();
-    }
-
-    const [prodRes, collRes] = await Promise.allSettled([
-      fetch(prodUrl, { headers }),
-      fetch(collUrl, { headers }),
-    ]);
-
-    let grossProduction = null;
-    let netProduction = null;
-    let totalCollections = null;
-    const diagnostics = {
-      prodEndpoint: prodUrl,
-      collEndpoint: collUrl,
-      locationId,
-      startDate,
-      endDate,
-      prodStatus: prodRes?.status === 'fulfilled' ? prodRes?.value?.status : 'fetch_failed',
-      collStatus: collRes?.status === 'fulfilled' ? collRes?.value?.status : 'fetch_failed',
-      prodFields: null,
-      collFields: null,
-      missingFields: [],
-    };
-
-    if (prodRes?.status === 'fulfilled' && prodRes?.value?.ok) {
-      const prodData = await prodRes?.value?.json();
-      diagnostics.prodFields = Object.keys(prodData || {});
-
-      // Dentrix API returns snake_case with _mtd suffix for date-range queries
-      // Primary: gross_production_mtd / net_production_mtd
-      // Fallback: camelCase variants for forward-compatibility
-      grossProduction =
-        parseFloat(prodData?.gross_production_mtd ?? prodData?.grossProduction ?? prodData?.gross_production ?? 0) || null;
-
-      netProduction =
-        parseFloat(prodData?.net_production_mtd ?? prodData?.netProduction ?? prodData?.net_production ?? 0) || null;
-
-      // If netProduction still null, derive from gross minus adjustments
-      if (!netProduction && grossProduction !== null) {
-        const adjustments =
-          parseFloat(prodData?.production_adjustments_mtd ?? prodData?.productionAdjustments ?? prodData?.production_adjustments ?? 0) || 0;
-        netProduction = grossProduction - Math.abs(adjustments);
-      }
-
-      if (!grossProduction) diagnostics?.missingFields?.push('gross_production_mtd');
-      if (!netProduction) diagnostics?.missingFields?.push('net_production_mtd');
-    } else {
-      diagnostics?.missingFields?.push('production_summary_fetch_failed');
-      if (process.env.NODE_ENV === 'development' || window?.__EXPENSE_DEBUG__) {
-        console.warn('[ExpenseReport] Production summary fetch failed:', {
-          status: prodRes?.status,
-          httpStatus: prodRes?.status === 'fulfilled' ? prodRes?.value?.status : 'N/A',
-          endpoint: prodUrl,
-        });
-      }
-    }
-
-    if (collRes?.status === 'fulfilled' && collRes?.value?.ok) {
-      const collData = await collRes?.value?.json();
-      diagnostics.collFields = Object.keys(collData || {});
-
-      // Dentrix API returns snake_case with _mtd suffix for date-range queries
-      // Primary: total_collections_mtd
-      // Fallback: sum of patient + insurance _mtd, then camelCase variants
-      totalCollections =
-        parseFloat(collData?.total_collections_mtd ?? collData?.totalCollections ?? collData?.total_collections ?? 0) || null;
-
-      if (!totalCollections) {
-        const patient =
-          parseFloat(collData?.patient_collections_mtd ?? collData?.patientCollections ?? collData?.patient_collections ?? 0) || 0;
-        const insurance =
-          parseFloat(collData?.insurance_collections_mtd ?? collData?.insuranceCollections ?? collData?.insurance_collections ?? 0) || 0;
-        if (patient || insurance) {
-          totalCollections = patient + insurance;
-        }
-      }
-
-      if (!totalCollections) diagnostics?.missingFields?.push('total_collections_mtd');
-    } else {
-      diagnostics?.missingFields?.push('collections_summary_fetch_failed');
-      if (process.env.NODE_ENV === 'development' || window?.__EXPENSE_DEBUG__) {
-        console.warn('[ExpenseReport] Collections summary fetch failed:', {
-          status: collRes?.status,
-          httpStatus: collRes?.status === 'fulfilled' ? collRes?.value?.status : 'N/A',
-          endpoint: collUrl,
-        });
-      }
-    }
-
-    if (process.env.NODE_ENV === 'development' || window?.__EXPENSE_DEBUG__) {
-      console.log('[ExpenseReport] Dentrix denominators resolved:', {
-        grossProduction,
-        netProduction,
-        totalCollections,
-        diagnostics,
-      });
-    }
-
-    return { grossProduction, netProduction, totalCollections, error: null, diagnostics };
-  } catch (err) {
-    console.warn('[ExpenseReport] fetchDentrixDenominators error:', err?.message);
-    return { grossProduction: null, netProduction: null, totalCollections: null, error: err?.message, diagnostics: null };
   }
 }
 
@@ -412,8 +241,6 @@ const ExpenseReport = () => {
     // Translate UI filter state → service params (single translation point)
     const p = buildServiceParams(appliedFilters);
 
-    // Debug logging
-    debugFilterState('Fetching with applied filters', appliedFilters, p);
 
     const loadData = async () => {
       setLoading(true);
@@ -429,6 +256,19 @@ const ExpenseReport = () => {
       setAmexRows([]);
       setAmexRowsError(null);
       try {
+        const accessible = await getAccessibleOffices(userProfile);
+        if (cancelled) return;
+        const scope = expenseOfficeScope(appliedFilters.office, accessible, isAdmin);
+        if (!scope) {
+          const message = 'Choose one verified office. The expense summary supports an individual office or the whole organization.';
+          setExpenseRowsError(message);
+          setAmexRowsError(message);
+          setOverviewError(message);
+          return;
+        }
+        // Every expense reader uses [] for the explicit organization-wide scope.
+        p.officeIds = scope[0] === 'all' ? [] : scope;
+        debugFilterState('Fetching with applied filters', appliedFilters, p);
         // Fetch ALL data in parallel — every widget gets the same filtered dataset
         const [
           kpiData,
@@ -590,11 +430,11 @@ const ExpenseReport = () => {
         setLastRefreshed(new Date());
 
         // Fetch Dentrix denominators in parallel (non-blocking — ratio KPIs only)
-        setDentrixDenominators(prev => ({ ...prev, loading: true }));
+        setDentrixDenominators({ grossProduction: null, netProduction: null, totalCollections: null, loading: true });
         fetchDentrixDenominators({
           startDate: p?.startDate,
           endDate: p?.endDate,
-          officeIds: p?.officeIds,
+          officeIds: scope,
         })?.then(result => {
           if (!cancelled) setDentrixDenominators({ ...result, loading: false });
         });
