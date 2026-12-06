@@ -33,3 +33,5 @@ An email whose office identifiers disagree is a disputed receipt, not a missing 
   2. Before inserting a missing placeholder for an office-day, skip it if an unresolved identity conflict exists for that office-day.
 - **Resolution:** the data owner sets `validation_status` to `rejected` (releases the day to normal handling) or to a resolved value with `validated_by`/`validated_at`. Re-ingesting a resolved email is a separate, explicit operator run.
 - QA staging-table access (catalog only, no records read; this candidate doesn't change it): row security is on, and the permissive `eassist_staging_all` policy is combined with six RESTRICTIVE policies. Two deny `anon` outright, and `rcm_review_raw_owner` requires a signed-in, active Super Admin for every command. QA staging is therefore not open to everyone. Each environment's staging privileges must be confirmed by the owner before the ledger is relied on there.
+
+The protected-source implementation, 18 batch checks, SQL tests and rollback are in [the producer rehearsal](PRODUCER-REHEARSAL.md).
