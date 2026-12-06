@@ -135,8 +135,21 @@ const safeNum = (v) => {
   return isFinite(n) ? n : null;
 };
 
+// A middleware response that carries an error, or source:"unavailable"
+// (zero-filled because the source is not loaded), has no usable amounts.
+function reportUnavailable(report) {
+  return report == null || typeof report !== 'object' || Boolean(report?.error) || report?.source === 'unavailable';
+}
+
+// Strict production/collections amount: unavailable report, missing field or
+// malformed value -> null; a true 0 stays 0.
+function reportAmount(report, field) {
+  if (reportUnavailable(report)) return null;
+  return financialAmount(report?.[field]);
+}
+
 function productionAdjustment(report) {
-  if (report?.error || report?.source === 'unavailable') return null;
+  if (reportUnavailable(report)) return null;
   return financialAmount(report?.adjustments ?? report?.totalProductionAdjustments);
 }
 
@@ -177,10 +190,10 @@ export const fetchOfficesHeatmap = async ({ startYear, startMonth, endYear, endM
       const collData = collResult?.status === 'fulfilled' ? collResult?.value : null;
       const patientsData = patientsResult?.status === 'fulfilled' ? patientsResult?.value : null;
 
-      let grossProduction = prodData !== null ? safeNum(prodData?.grossProduction) : null;
-      let netProduction = prodData !== null ? safeNum(prodData?.netProduction) : null;
+      let grossProduction = reportAmount(prodData, 'grossProduction');
+      let netProduction = reportAmount(prodData, 'netProduction');
       const adjustments = productionAdjustment(prodData);
-      let totalCollections = collData !== null ? safeNum(collData?.totalCollections) : null;
+      let totalCollections = reportAmount(collData, 'totalCollections');
       let newPatients = patientsData !== null ? safeNum(patientsData?.newPatients) : null;
       let activePatients = patientsData !== null
         ? (safeNum(patientsData?.activePatients) ?? safeNum(patientsData?.uniquePatients) ?? null)
@@ -276,7 +289,7 @@ export const fetchProductionDetails = async ({ startYear, startMonth, endYear, e
         ]);
         if (ppResult?.status === 'fulfilled') providerPerfData = ppResult?.value;
         if (prodResult?.status === 'fulfilled' && prodResult?.value) {
-          officeNetProduction = safeNum(prodResult?.value?.netProduction);
+          officeNetProduction = reportAmount(prodResult?.value, 'netProduction');
         }
       } catch (e) {
         console.warn(`Stage 4B-4: fetch failed for office ${officeId}:`, e);
@@ -895,8 +908,8 @@ export const fetchScorecardData = async ({ year, month, officeIds = [] }) => {
 
       if (prodResult?.status === 'fulfilled' && prodResult?.value) {
         const p = prodResult?.value;
-        netProduction = safeNum(p?.netProduction);
-        grossProduction = safeNum(p?.grossProduction);
+        netProduction = reportAmount(p, 'netProduction');
+        grossProduction = reportAmount(p, 'grossProduction');
         productionAdjustments = productionAdjustment(p);
       }
 
@@ -905,7 +918,7 @@ export const fetchScorecardData = async ({ year, month, officeIds = [] }) => {
 
       if (collResult?.status === 'fulfilled' && collResult?.value) {
         const c = collResult?.value;
-        totalCollections = safeNum(c?.totalCollections);
+        totalCollections = reportAmount(c, 'totalCollections');
       }
 
       // Patient fields — null on failure or missing field
