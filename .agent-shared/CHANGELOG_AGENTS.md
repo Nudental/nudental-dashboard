@@ -56,3 +56,7 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 ## 2026-12-06T01:55:00Z · Codex · codex/qa-insurance-regression-coverage
 
 Updated the legacy insurance fallback test fixture for the current router hooks and the six-field search assertion for the existing chart-number field advertised in the Request Queue. The application and its permissions were unchanged. All 12 focused checks passed. In the offline phase 4 and phase 5 suite, 1,507 passed, 151 were skipped and zero failed (1,658 total).
+
+## 2026-12-06 · Codex · codex/qa-insurance-regression-coverage · PR #12
+
+The archived release bundle matched its required SHA-256. Running the previously skipped comparisons uncovered the November 13 Help Center update from commit 668e755. The regression now verifies the new Scorecard article and both content fingerprints for each of the three edited articles. Every other archived article and its order remain checked. The complete offline phase 4 and 5 suite passed all 1,658 tests with zero skips.
