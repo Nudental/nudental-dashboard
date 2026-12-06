@@ -8,6 +8,8 @@ The existing send and verify routes use the same authenticated profile and polic
 
 From this directory run `python -B -m unittest -v test_candidate.py` with FastAPI, requests, and a compatible test client in the local environment. Eleven groups exercised the registered routes in process. They covered legitimate exemption, explicit disable, required challenge, missing or malformed policy across all three operations, retry after recovery, active or expired devices, audit/read outages, manual send/verify, and approval checks. Synthetic fixture transport handled all reads, tracked writes, and simulated the mail acknowledgement.
 
+A separate joint test, `python -B test_joint.py`, connects the reviewed React OTP service and routed layout to the registered FastAPI candidate through a private in-process transport adapter. Set `PW_TEST_NODE_MODULES` to the established frontend test dependency directory. It verified ordinary access, service outage and retry, and the complete manual challenge sequence against actual handler responses.
+
 The preserved production reconstruction template represents a 36,700-byte historical capture. Three protected configuration slots reproduced its exact recorded SHA-256. Rendering before or after the scoped source change gave identical candidate bytes. The verifier checks both input and output hashes plus the companion helper. [Pinned hashes](source-receipt.json)
 
 For offline package inspection, run `python -B prepare.py <original-module-or-template> <new-private-output-directory>`. Keep configured artifacts in the authorized private recovery workspace. The two output modules belong together. The original recovery archive stays available for rollback.
