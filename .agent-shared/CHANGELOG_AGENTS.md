@@ -52,3 +52,7 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 - Verification: all 1,675 source blobs matched Git; both encrypted destination copies were fully read, decrypted, payload-checked and independently reconstructed with Git fsck passing. Shared audit and whitespace checks run before this documentation push. Spaces ACLs were owner-only with anonymous HTTP 403; password remained separate.
 - Corrections during preparation: disabled Windows archive line-ending conversion; fetched full history after the shallow bundle failed an isolated restore. The preliminary NAS directory is clearly marked incomplete; the corrected verified directory is authoritative. Existing backups were preserved.
 - Effects/limits: new backup files and this documentation only. No production deployment, data export, collector execution, schema change, credential rotation or service restart. Existing recovery gaps remain open.
+
+## 2026-12-06T01:55:00Z · Codex · codex/qa-insurance-regression-coverage
+
+Updated the legacy insurance fallback test fixture for the current router hooks and the six-field search assertion for the existing chart-number field advertised in the Request Queue. The application and its permissions were unchanged. All 12 focused checks passed. In the offline phase 4 and phase 5 suite, 1,507 passed, 151 were skipped and zero failed (1,658 total).
