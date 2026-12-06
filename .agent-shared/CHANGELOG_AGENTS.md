@@ -54,3 +54,7 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 - Effects/limits: new backup files and this documentation only. No production deployment, data export, collector execution, schema change, credential rotation or service restart. Existing recovery gaps remain open.
 
 - 2026-12-05 | Codex | codex/release-5685575a | Reconstructed the source and offline build/test handoff for Claude. The hosted QA route gates have their own branch. Production is on hold.
+
+## 2026-12-06T01:48:00Z · Codex · codex/qa-route-loading-guards
+
+Separated the permission checks from the data components on Dentrix Diagnostics, Manual Production Entry, Metric Alert Thresholds, Payroll Audit, Provider Performance and Transaction Audit. The existing owner check still controls entry to Transaction Audit. A synthetic Chromium regression exercised loading, owner, staff and second Super Admin transitions on all six routes. The broader offline audit mounted 65 routes with zero render exceptions. Hosted role verification remains open.

@@ -565,9 +565,17 @@ const ThresholdCard = ({ threshold, onEdit, onDelete, onToggle }) => {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 const MetricAlertThresholds = () => {
-  const { user, userProfile } = useAuth();
+  const { userProfile, loading: authLoading } = useAuth();
   const { hasPermission, loading: permLoading } = useRolePermissions();
   const isSuperAdmin = userProfile?.role === 'super_admin';
+  if (authLoading || !userProfile || permLoading) return null;
+  if (!isSuperAdmin && !hasPermission('admin.alert_thresholds.view')) {
+    return <AccessDenied message="Metric Alert Thresholds is restricted to Super Administrators." />;
+  }
+  return <MetricAlertThresholdsContent key={userProfile.id} />;
+};
+
+const MetricAlertThresholdsContent = () => {
   const [thresholds, setThresholds] = useState([]);
   const [breaches, setBreaches] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -582,11 +590,6 @@ const MetricAlertThresholds = () => {
 
   // V714: ConfirmDialog state
   const [confirmDialog, setConfirmDialog] = useState(null); // { type, threshold, onConfirm }
-
-  // Page-level guard: super_admin only
-  if (!permLoading && userProfile && !isSuperAdmin && !hasPermission('admin.alert_thresholds.view')) {
-    return <AccessDenied message="Metric Alert Thresholds is restricted to Super Administrators." />;
-  }
 
   // ── Load thresholds from localStorage ──────────────────────────────────────
   // NOTE: This page is prototype/localStorage only. Future production implementation

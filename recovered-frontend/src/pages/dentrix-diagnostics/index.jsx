@@ -32,7 +32,6 @@ import {
 import { OFFICE_MAP, LOCATION_ID_MAP } from '../../constants/offices';
 import { buildDateRange } from '../../services/metricsService';
 import { supabase } from '../../lib/supabase';
-import useRolePermissions from '../../hooks/useRolePermissions';
 import { AccessDenied } from '../../hooks/useRbacGuard';
 
 // NOTE: backfillReconciliationService exports write-capable functions:
@@ -243,10 +242,23 @@ const OFFICE_OPTIONS = [
 ];
 
 const DentrixDiagnosticsPage = () => {
-  const { userProfile } = useAuth();
+  const { userProfile, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const { hasPermission, loading: permLoading } = useRolePermissions();
 
+  const isSuperAdmin = userProfile?.role === 'super_admin';
+
+  useEffect(() => {
+    if (!authLoading && userProfile && !isSuperAdmin) {
+      navigate('/executive-overview', { replace: true });
+    }
+  }, [authLoading, userProfile, isSuperAdmin, navigate]);
+
+  if (authLoading || !userProfile) return null;
+  if (!isSuperAdmin) return <AccessDenied message="Dentrix Ascend Reconciliation is restricted to Super Administrators." />;
+  return <DentrixDiagnosticsContent key={userProfile.id} />;
+};
+
+const DentrixDiagnosticsContent = () => {
   const [selectedOfficeId, setSelectedOfficeId] = useState('');
   const [datePreset, setDatePreset] = useState('this_month');
   const [metrics, setMetrics] = useState(null);
@@ -256,19 +268,6 @@ const DentrixDiagnosticsPage = () => {
   const [healthLoading, setHealthLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('lineage');
   const [supabaseRows, setSupabaseRows] = useState([]);
-
-  const isSuperAdmin = userProfile?.role === 'super_admin';
-
-  useEffect(() => {
-    if (userProfile && !isSuperAdmin) {
-      navigate('/executive-overview', { replace: true });
-    }
-  }, [userProfile, isSuperAdmin, navigate]);
-
-  // Additional permission guard
-  if (!permLoading && userProfile && !isSuperAdmin && !hasPermission('admin.reconciliation.view')) {
-    return <AccessDenied message="Dentrix Ascend Reconciliation is restricted to Super Administrators." />;
-  }
 
   const dateRange = buildDateRange(datePreset);
   const officeIds = selectedOfficeId ? [selectedOfficeId] : [];
@@ -350,7 +349,6 @@ const DentrixDiagnosticsPage = () => {
 
   useEffect(() => { loadMetrics(); }, [loadMetrics]);
 
-  if (!isSuperAdmin) return null;
 
   // Build full reconciliation matrix
   const buildFullReconcMatrix = () => {
