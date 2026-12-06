@@ -43,6 +43,7 @@ export const AuthProvider = ({ children }) => {
 
   const principal = useRef({ id: null })
   const renderAccount = principal.current
+  const principalSession = useRef(null)
   const pendingProfile = useRef(null)
   const blockedNotice = useRef(null)
   const otpChallenge = useRef(null)
@@ -177,6 +178,9 @@ export const AuthProvider = ({ children }) => {
       setProfileGateMessage('')
       setOtpDeliveryHint('')
     }
+    // Remember the sign-in session (user + JWT session_id) for this principal.
+    // Password forms bind to it through authBinding below.
+    principalSession.current = sessionBinding(principal.current, session)
     setUser(session?.user ?? null)
     setLoading(false)
 
@@ -326,8 +330,8 @@ export const AuthProvider = ({ children }) => {
   // ─── Session-bound password operations ───────────────────────────────────
   // The shared client sends auth.updateUser() and table writes with whichever
   // session it holds when the request leaves, which another tab can replace.
-  // Password forms therefore capture the account and sign-in session that opened
-  // them and send each request with that session's own bearer token. A request
+  // Password forms therefore submit with the authBinding of the render that
+  // created their handler and send each request with that session's own token. A request
   // leaves only while the client still holds the same sign-in session (same user
   // and session_id) for the same rendered account; later results are discarded.
   const sessionBinding = (account, session) => {
@@ -367,19 +371,6 @@ export const AuthProvider = ({ children }) => {
       ? {code: 'account_changed_after_send', message: 'Your sign-in changed while this was saving. Any change applied only to the account that started it. Please sign in again to continue.'}
       : {code: 'account_changed', message: 'Your sign-in changed before this was sent. Nothing was changed. Reload the page and try again.'},
   })
-
-  // Captures the account and sign-in session a password form was opened with.
-  const captureAuthBinding = async () => {
-    const account = renderAccount
-    if (account !== principal.current || !account.id || account.id !== (user?.id ?? null)) return null
-    try {
-      const { data } = await supabase.auth.getSession()
-      if (account !== principal.current) return null
-      return sessionBinding(account, data?.session)
-    } catch (err) {
-      return null
-    }
-  }
 
   // Sends PUT /auth/v1/user with the bound session's token instead of the
   // shared client's current session. Error fields follow auth-js.
@@ -426,9 +417,9 @@ export const AuthProvider = ({ children }) => {
     }
   }
 
-  // Called by password pages after a successful bound password update to clear
-  // must_change_password; by default it then runs the OTP check before 'ok'.
-  const clearMustChangePassword = async (binding, options = {}) => {
+  // Called by the change-password page after a successful bound password
+  // update to clear must_change_password, then run the OTP check before 'ok'.
+  const clearMustChangePassword = async (binding) => {
     const account = renderAccount
     if (principal.current !== account || !account.id || account.id !== (user?.id ?? null)) return accountChanged(false)
     if (!binding || binding.account !== account) return accountChanged(false)
@@ -448,7 +439,6 @@ export const AuthProvider = ({ children }) => {
         return { error }
       }
       setUserProfile(data)
-      if (options?.advanceGate === false) return { data }
       // After clearing must_change_password, run OTP check before advancing to dashboard
       setProfileGateStatus('loading')
       await runOtpCheck(account)
@@ -470,6 +460,14 @@ export const AuthProvider = ({ children }) => {
     return true
   }, [challenge, setProfileGateStatus])
 
+  // Account and sign-in session this render belongs to. A handler created in
+  // this render keeps it, so a later account or session change is detected at
+  // dispatch.
+  const renderSession = principalSession.current
+  const authBinding = renderSession && renderSession.account === renderAccount && renderAccount.id === (user?.id ?? null)
+    ? renderSession
+    : null
+
   const currentProfile = userProfile?.id === user?.id ? userProfile : null
   const registerProfile = useOwnerRegisterProfile(currentProfile,user,loading || profileLoading || profileGateStatus !== "ok");
   const value = {
@@ -482,7 +480,7 @@ export const AuthProvider = ({ children }) => {
     profileGateMessage,
     clearMustChangePassword,
     // Session-bound password operations
-    captureAuthBinding,
+    authBinding,
     updatePasswordBound,
     // OTP gate
     otpDeliveryHint,

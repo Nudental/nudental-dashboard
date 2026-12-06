@@ -1,0 +1,55 @@
+{
+  "fixtureEntry": "assets/index-Nj18guTx.js",
+  "fixtureEntrySha256": "c07bef5f66183d618207c3d2088fd28ffb2fe6f9d05924c6c0b70f70e7156db3",
+  "adaptedEntrySha256": "c32b38ee7de50e16a96d42a64e3bd467d28c6ae648ecc27b84daf82bc506c0d0",
+  "sites": {
+    "reset-form": {
+      "componentSha256": "09920d79343db2275aa1a8cd4c6a540df371512f2d520377424066f03e19f5cc",
+      "edits": 1
+    },
+    "account-settings": {
+      "componentSha256": "90db11bb3785737dd79f6be95851167a4e9f7372bf1b1dc6eb3031fc11ddb1c5",
+      "edits": 3,
+      "useState": "member"
+    },
+    "change-password": {
+      "componentSha256": "37ec7821a3001bee21f11f14144b081ed09d261633ee1e5a2438bba0f052a5db",
+      "edits": 4,
+      "useState": "member"
+    },
+    "reset-page": {
+      "componentSha256": "7ec8f30ebd76054a2b271133f177ea1b2baed769e9b497cac8fa0a858716113e",
+      "edits": 3
+    }
+  },
+  "totalPageEdits": 12,
+  "helperCompiledSha256": "3d485039bd33435a34f6d08b96924d02d14a8f45802d7fc8afe7e92852fc3a74",
+  "adapted": {
+    "change-password normal": "pass",
+    "change-password silent switch to B before submit": "pass",
+    "account-settings normal": "pass",
+    "account-settings silent switch to B before submit": "pass",
+    "reset-password recovery link": "pass",
+    "reset-password ordinary signed-in session (no recovery provenance)": "pass",
+    "reset-password forced": "pass"
+  },
+  "unadaptedControls": {
+    "change-password silent switch to B before submit": [
+      [
+        "PUT",
+        "/auth/v1/user",
+        "00000000-0000-4000-8000-00000000000b",
+        "sb1"
+      ]
+    ],
+    "account-settings silent switch to B before submit": [
+      [
+        "PUT",
+        "/auth/v1/user",
+        "00000000-0000-4000-8000-00000000000b",
+        "sb1"
+      ]
+    ]
+  },
+  "failures": 0
+}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../contexts/AuthContext';
+import { beginResetBinding, captureResetBinding, clearMustChangePasswordWithBinding, resetBinding } from '../../lib/sessionBoundPassword';
 import Icon from '../../components/AppIcon';
 import ResetPasswordForm from './components/ResetPasswordForm';
 
@@ -19,25 +19,13 @@ const ResetPassword = () => {
   const [tokenState, setTokenState] = useState(isForced ? TokenState?.VALID : TokenState?.VALIDATING);
   const [success, setSuccess] = useState(false);
   const [countdown, setCountdown] = useState(5);
-  const { user, captureAuthBinding, clearMustChangePassword } = useAuth();
-  // The account and sign-in session the reset form was opened with. It is
-  // captured once and never replaced by a later sign-in in another tab.
-  const [binding, setBinding] = useState(null);
-  const [accountNotice, setAccountNotice] = useState('');
-
-  useEffect(() => {
-    if (tokenState !== TokenState?.VALID || binding || !user?.id) return undefined;
-    let live = true;
-    captureAuthBinding?.()?.then((captured) => {
-      if (live && captured) setBinding((prev) => prev ?? captured);
-    });
-    return () => { live = false; };
-  }, [tokenState, user?.id, binding]);
 
   useEffect(() => {
     // Supabase handles the token from the URL hash automatically via onAuthStateChange
     // We listen for PASSWORD_RECOVERY event to confirm the token is valid
+    beginResetBinding();
     const { data: { subscription } } = supabase?.auth?.onAuthStateChange((event, session) => {
+      captureResetBinding(event, session, isForced);
       if (event === 'PASSWORD_RECOVERY') {
         setTokenState(TokenState?.VALID);
       } else if (event === 'SIGNED_IN' && session) {
@@ -84,17 +72,14 @@ const ResetPassword = () => {
     return () => clearTimeout(timer);
   }, [success, countdown, navigate]);
 
-  const handleSuccess = async (boundSession) => {
-    // Clear must_change_password flag after successful forced reset, for the
-    // same account and sign-in session that changed the password.
+  const handleSuccess = async () => {
+    // Clear must_change_password flag after successful forced reset
     if (isForced) {
       try {
-        const { error } = await clearMustChangePassword(boundSession, { advanceGate: false });
-        if (String(error?.code || '').startsWith('account_changed')) {
-          setAccountNotice(error?.message);
-          return;
+        const { data: { user } } = await supabase?.auth?.getUser();
+        if (user?.id) {
+          await clearMustChangePasswordWithBinding(supabase, resetBinding());
         }
-        if (error) console.error('Failed to clear must_change_password:', error?.message);
       } catch (err) {
         console.error('Failed to clear must_change_password:', err);
       }
@@ -207,13 +192,7 @@ const ResetPassword = () => {
               : 'Create a strong password to secure your account.'}
           </p>
         </div>
-        {accountNotice && (
-          <div className="mb-4 flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2.5">
-            <Icon name="AlertCircle" size={15} className="text-red-500 mt-0.5 flex-shrink-0" />
-            <p className="text-xs text-red-700">{accountNotice}</p>
-          </div>
-        )}
-        <ResetPasswordForm onSuccess={handleSuccess} binding={binding} />
+        <ResetPasswordForm onSuccess={handleSuccess} />
       </>
     );
   };

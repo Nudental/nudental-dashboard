@@ -1,101 +1,152 @@
 # Password forms bound to the initiating account and sign-in session
 
-**Status:** source change and offline tests only, on top of `codex/release-5685575a` at `8d197fbb32728084101250d653647d7524ee921a` (frozen entry `5685575a`). Not built into the frozen Pages artifact, not deployed, and no real credential, password, account or server was used. Production stays on hold.
+**Status:** a source change, offline tests, a hash-pinned adapter for the frozen Pages artifact and a compiled acceptance harness. It is based on `codex/release-5685575a` at `8d197fbb32728084101250d653647d7524ee921a` (frozen entry `5685575a`). Nothing has been deployed. No real credential, password, account or server was used. Production stays on hold.
 
 ## Problem
 
-`supabase.auth.updateUser()` in the pinned `@supabase/auth-js` 2.110.2 reads the shared client's session at dispatch, after `initializePromise` and the lock (`GoTrueClient._updateUser` → `_useSession`), and sends `PUT /auth/v1/user` with that session's token. Writes through `supabase.from(...)` get their bearer token the same way (`fetchWithAuth` → `_getAccessToken` → `auth.getSession()`). Another tab can replace the stored session at any time. As a result, three in-app forms could change the password, or clear `must_change_password`, for whichever account was active when the request left:
+In the pinned `@supabase/auth-js` 2.110.2, `supabase.auth.updateUser()` sends `PUT /auth/v1/user` with whichever session the shared client holds at dispatch (`_updateUser` → `_useSession`). `supabase.from(...)` writes take their bearer token the same way (`fetchWithAuth` → `auth.getSession()`). Another tab can replace the stored session at any time, so three in-app forms could change the password, or clear `must_change_password`, for whichever account was active when the request left:
 
-- forced Change Password (`/change-password`)
-- Account Settings → Update Password
-- in-app Reset Password (`/reset-password`, link and `?force=1`)
+- forced Change Password (`/change-password`);
+- Account Settings → Update Password (`/settings`);
+- in-app Reset Password (`/reset-password`, both a recovery link and `?force=1`).
 
-A pre-check followed by a shared-session call doesn't close this. The control test (16) shows the SDK sending the replacement session.
+A pre-check followed by a call through the shared session doesn't close this. The SDK control test proves that.
 
-## Change (5 source files, `password-account-binding.patch`)
+## Design
 
-Provider (`AuthContext.jsx`):
+**One binding per form, frozen when the form opens.**
 
-- **`captureAuthBinding()`** records the rendered account principal, user id, JWT `session_id` and access token. The form uses this binding from the moment it opens.
-- **`updatePasswordBound(binding, password, {nonce})`** sends `PUT {authUrl}/user` with the binding's own bearer token, not the shared client's.
-  - Before sending, it re-reads the shared session. It accepts only the same principal, the same user and the same `session_id`. A refreshed token for that session is used; anything else returns `account_changed` and nothing is sent.
-  - The token used is the one just verified, so a later switch can't change who the request is for.
-  - A response for a different user id is rejected. If the account changes while the request is in flight, the result is discarded (`account_changed_after_send`).
-  - Server error codes and messages, such as `reauthentication_needed` and `weak_password`, pass through unchanged. An optional `nonce` is forwarded for secure password change.
-- **`clearMustChangePassword(binding, {advanceGate})`** now requires the binding. Its PATCH carries the bound `Authorization` header (`setHeader`, which overrides `fetchWithAuth`), and it re-checks the principal after each await. `advanceGate:false` skips the OTP re-run for the forced reset page.
+- **What a binding holds:** the provider principal object, the user id, the JWT `session_id` and the access token.
+- **Change Password and Account Settings:** they take `authBinding` from the provider once, through `useState(() => authBinding)`. After that they never rebind.
+  - A delivered `SIGNED_IN` for another user leaves the open form unable to submit.
+  - So does a same-user sign-out and re-login: the provider creates a new principal object on every sign-in.
+  - Every later attempt also fails. Only a clean, newly opened form works for the new sign-in.
+- **Reset Password:** the page has its own slot. `beginResetBinding()` runs on mount. `captureResetBinding()` records a binding only from `PASSWORD_RECOVERY`, or for `?force=1` from the `INITIAL_SESSION` the page opened with. The first binding wins.
+  - An ordinary sign-in that arrives while the page is still validating never creates a recovery binding.
+  - Neither does an already signed-in session without `force`, or a later recovery event in another tab.
 
-Pages:
+**What happens at dispatch:**
 
-- **Capture:** each form captures its binding on mount, or on the valid recovery event for Reset Password.
-- **Submit:** each form refuses to submit without a binding for the current user, and shows the account-change message for `account_changed*` errors.
-- **No rebinding on Reset Password:** it keeps the first captured binding and never adopts a later sign-in from another tab.
-- **Shared client:** none of the three forms calls `supabase.auth.updateUser` any more. Account Settings no longer imports the shared client.
+- **Who sends the request:** the PUT goes to `{authUrl}/user` through `fetch`, with the binding's own bearer token, never the shared client's.
+- **Check before sending:** the shared session is re-read just before sending. Only the same principal, the same user and the same `session_id` pass.
+  - A refreshed token for that session is used.
+  - Anything else returns `account_changed`, and nothing is sent.
+- **After the response:**
+  - A response that names a different user id is rejected.
+  - If the account changes while the request is in flight, the result is discarded (`account_changed_after_send`).
+  - Server errors such as `reauthentication_needed` and `weak_password` pass through unchanged, and an optional `nonce` is forwarded.
+- **The `must_change_password` PATCH:** it carries the bound `Authorization` header. `PostgrestBuilder.setHeader` overrides `fetchWithAuth`. The principal is re-checked after each await.
+- **Unchanged:**
+  - the isolated email recovery page (`recover-account.html`, `email-code-recovery/recovery.js` and its own non-persistent client);
+  - `lib/supabase.js`;
+  - normal same-session token refresh;
+  - the forced flow's gate behaviour.
 
-Unchanged (asserted by test 14):
-
-- the isolated email recovery page (`recover-account.html`, `email-code-recovery/recovery.js`, own non-persistent client);
-- `lib/supabase.js`.
+## Source change (`password-account-binding.patch`, 6 files)
 
 | File | before (8d197fb) | after |
 | --- | --- | --- |
-| src/contexts/AuthContext.jsx | 309f610e…0b40a893 (=reviewed provider source) | b7a19f154a47dde21b5baeda51e553d47a1ca3770d7f674779f181d00091e4bf |
-| src/pages/change-password/index.jsx | 76d93674…f6c52637 | 373bcd35b49a0b989f683335bae9bc054abebe85b5a92fb55c84d0f5cab2d7ef |
-| src/pages/account-settings/index.jsx | c8657ecc…1484cd7 | 4d26f13d8a6fe84111095fbb118eec183f7f369ad47fe46defd73b83ceff2023 |
-| src/pages/reset-password/index.jsx | 9a75f095…9311f515 | b77b2fae128bb4fd5a64131d62b7c3212b378329f8aec9fdef9204dd3ce13f7c |
-| src/pages/reset-password/components/ResetPasswordForm.jsx | cab419a5…a280a | 13e0c85db9f5f7c479d68f7feaed6032edf20343b07dbf7306ef09bae7d62051 |
+| src/contexts/AuthContext.jsx | 309f610ece189d10b963684b75f5d4bff9dec0976aa9140763ab0732280125e5 | 83c4d5aa9136a8d123f2726025a9ea7aa94a84aad3245af3f7a7970b1c50651f |
+| src/lib/sessionBoundPassword.js | (new) | ef13a38470b1b71e2ccb3c44ff02dbce53bb36b025cf6ccfb08a2fb7778c27dd |
+| src/pages/change-password/index.jsx | 76d9367432560c9c7068ef79a4c6efe68202595dc8310033e6f5b29bf6c52637 | e9cdba3351ec19e1bfee18acdf2c0cf1bbd319122f0a36f28c6a9232802b3f89 |
+| src/pages/account-settings/index.jsx | c8657eccb28f76cf6b550a8359a629867dde4d80072628e2d00a0082d1484cd7 | 80ffb7f601a0268343540ed527b52bde5ae019c75bd3b57492e33c093365379f |
+| src/pages/reset-password/index.jsx | 9a75f0953d2e1656cf4a8094c971cf4bc587e9e769139f5d80d6d1fc9311f515 | 298faf088909fcdb5b762f08e56d350036e729a435bd2a6a273abd10088e03b5 |
+| src/pages/reset-password/components/ResetPasswordForm.jsx | cab419a5f9b3ab1cdbf4efb1f15b16824bd9d7d13416bcf609fdadfd723a280a | 6ed862490bf5d6f72d3e673a2bfad9ef096268a847698d66985ac809fe31e766 |
 
-## Offline tests
+The page edits are deliberately small: a few lines each, so the same edit can be made in the compiled bundle (see below). The provider is compiled with the release's own `compile-provider.cjs` (sha `ecbdb821…d297`).
 
-`recovered-frontend/tests/password-account-binding/` renders the real patched provider and pages in jsdom, using the real pinned `@supabase/supabase-js` 2.110.2 client.
+- With the base source, `compile-provider.cjs` still reproduces the frozen provider `e7bac744…058d`.
+- With this source, it produces `327c6a1455a14a3963f21ccdaa3379629eef18957f5144030096b77d5feff2dd`.
 
-- **Transport:** the client's transport is an in-process inert fetch. The server acts only for the bearer token's `sub`, and a PATCH for another id returns 0 rows.
-- **Sessions:** unsigned synthetic JWTs. "Other tab" switches are either silent (storage replaced, no event yet) or delivered as auth events.
-- **Stubs:** UI chrome, the OTP service and the owner-register hook only.
+## Offline source tests
 
-```bash
-# toolchain (any scratch directory): react 18.3.1, react-dom 18.3.1, react-router-dom 6.0.2,
-# esbuild 0.19.12, @supabase/supabase-js 2.110.2, jsdom 24.1.3
-cd recovered-frontend
-PW_TEST_NODE_MODULES=<that directory> node --test tests/password-account-binding/password-account-binding.test.mjs
+`recovered-frontend/tests/password-account-binding/` renders the real patched provider and pages in jsdom with the real pinned `@supabase/supabase-js` 2.110.2 client. All requests go to an inert in-process transport, using synthetic users and a synthetic password.
+
+```
+PW_TEST_NODE_MODULES=<dir with react 18.3.1, react-dom 18.3.1, react-router-dom 6.0.2, esbuild 0.19.12, @supabase/supabase-js 2.110.2, jsdom 24.1.3, acorn 8.16.0> \
+  node --test --test-timeout=15000 tests/password-account-binding/password-account-binding.test.mjs
 ```
 
-Result: 16/16 pass (`test-results.txt`, status lines of the TAP run).
+Result: **29/29 pass** (`test-results.txt`). The suite covers:
 
-Mutation check (each edit reverted after its run; raw output in `mutation-results.txt`):
+- delivered sign-in events while a form is open, including a second attempt and a clean new form;
+- same-user sign-out and re-login;
+- in-flight switches and switches immediately after verification;
+- refresh, and a silent different session;
+- error passthrough;
+- recovery provenance: an ordinary sign-in during validation, a signed-in session without force, a second recovery event, the forced flow and the forced flow with a later B;
+- the provider contract;
+- byte-identity of the isolated recovery page;
+- a source guard (no `auth.updateUser(` in the forms);
+- the SDK control.
 
-| Mutation | Fails |
-| --- | --- |
-| M1: PUT sent with the shared client's current session | test 4 |
-| M2: profile PATCH without the bound header | test 4 |
-| M3: late PUT result kept after account change | test 3 |
-| M4: dispatch-time session check skipped | tests 5 and 6 |
-| M5 + M6 together: Reset Password re-captures and adopts a later sign-in | suite fails, re-render loop |
+**Mutation checks** (`mutate.py`, `mutation-results.txt`): **10/10 killed.** The mutations are:
 
-M5 or M6 alone is caught by the other guard, so neither fails a test on its own.
+- follow the live binding instead of the frozen one (on both pages);
+- skip the dispatch-time session check;
+- keep a late result;
+- drop the bound header (provider and helper);
+- capture without recovery provenance;
+- let a later event replace the binding;
+- accept another session of the same user;
+- never reset the slot on mount.
 
-## Build adaptation for the frozen artifact (not done here)
+## Adapter for the frozen Pages artifact (`adapt-password-pages.mjs`)
 
-The frozen production bytes and the 38/49-file preimages are workstation-only, so the following must run locally with `build-pages.py` and its protected inputs.
+```
+NU_DASHBOARD_TOOLCHAIN=<abs path to the pinned toolchain package.json> \
+  node adapt-password-pages.mjs --input <the 60-file 5685575a candidate> \
+    --source <recovered-frontend at this PR head> --output <new, empty dir>
+```
 
-1. **Provider:** the unchanged `compile-provider.cjs` (ecbdb821) compiles the new AuthContext with esbuild 0.19.12 to sha256 `92e27ec7f07e53ed6b1fc141131d1c913722a846584ee6d4d22444a9d8002675`.
-   - Control: the same tool and toolchain on the 8d197fb AuthContext reproduces the recorded `e7bac744…058d`.
-   - The provider adds no new module bindings. It uses the mapped client `Q` (`Q.authUrl`, `Q.supabaseKey`, and `Q.from(...).setHeader`) plus the browser globals `fetch` and `atob`.
-   - **Check before building:** the frozen client chunk must expose `authUrl`, `supabaseKey` and `PostgrestBuilder.setHeader`. 2.110.2 does. If `setHeader` were missing, the forced flag-clear would fail closed with a network error and send nothing.
-2. **Page callers:** four compiled call sites must change in their original chunks, with a reversal proof added to `build-pages.py` as is done for the six OTP/logout sites:
-   - Change Password submit: bound PUT, then `clearMustChangePassword(binding)`; mount-time capture; `account_changed*` message.
-   - Account Settings `handleChangePassword`: bound PUT; mount-time capture.
-   - Reset Password page: one-time capture after the token is valid; forced flag-clear via `clearMustChangePassword(binding,{advanceGate:false})`.
-   - ResetPasswordForm submit: bound PUT; requires the binding.
+It refuses to run unless all of the following hold:
 
-   If recompiling those page modules is preferred, map their imports the same way compile-provider does. In either case, assert that no `auth.updateUser(` call remains reachable from these three routes; the separately served recovery page keeps its own.
-3. **New names and cache:** new versioned chunk names and a new service-worker cache namespace, as in the 41fe1c0a build.
-4. **Compiled tests:** rerun 39/20/18 plus a compiled-route version of tests 1–13 against the new entry.
+- `pages-graph.json` is `c689bf23…`, all 60 input files match it, and the entry is `5685575a…`;
+- `compile-provider.cjs` is `ecbdb821…`;
+- the source files match the pins above;
+- the spliced old provider is `e7bac744…`;
+- the three submit components match the workstation readback (`7cb6ee3d…`, `c1afebcc…`, `ab658900…`).
+
+It then does the following:
+
+1. Swaps in the newly compiled provider (`327c6a14…`).
+2. Makes 12 AST-located edits in the entry chunk. It reads both native and esbuild-lowered optional chains.
+   - **change-password:** adds `authBinding`/`updatePasswordBound` to the `useAuth()` pattern, a frozen `useState(() => authBinding)`, a bound PUT and a bound clear.
+   - **account-settings:** the same, without the clear.
+   - **reset form:** a bound PUT through the helper.
+   - **reset page:** `beginResetBinding()`, `captureResetBinding()` in the listener, and a bound clear.
+3. Inlines the compiled helper (`3d485039…3a74`, an esbuild IIFE `__nuPwBind`).
+4. Re-versions the 11 `-account-gate-41fe…` modules, `index.html` and `sw.js` to a new content-derived tag.
+5. Proves that every rename reverses, parses every JS output, and resolves every relative import.
+6. Writes `<output>.password-binding-receipt.json`.
+
+It reads no credential, session or identity file, and makes no network call.
+
+**Compiled acceptance harness** (`test-adapter-fixture.mjs`, `fixture-results.json`):
+
+- **What it adapts:** a minified Vite build of this source tree, with the pages left unadapted and the build env set to `https://inert.invalid` and an inert key.
+- **How it runs:** in headless Chromium, with every request answered in-process.
+- **Results:** 12 edits applied. All 7 adapted scenarios pass:
+  - change-password and account-settings, each normal and with a silent switch to B before submit;
+  - a reset recovery link;
+  - a reset with an ordinary signed-in session (nothing sent);
+  - a forced reset.
+- **Controls:** the unadapted build sends `PUT /auth/v1/user` as B in both switch scenarios.
+
+To run it:
+
+```
+NU_DASHBOARD_TOOLCHAIN=<toolchain package.json> FIXTURE_BUILD=<inert vite build> \
+  FIXTURE_SOURCE=<recovered-frontend> NODE_PATH=<dir containing playwright> node test-adapter-fixture.mjs
+```
 
 ## Remaining limits
 
-- The client can't recall a request after it has been sent. A switch while a request is in flight leaves that request on the initiating account; the server enforces this by token, and the UI discards the result.
-- Server-side controls are unchanged:
-  - Supabase "secure password change" / reauthentication policy;
-  - whether a password change signs out other sessions;
-  - `user_profiles` RLS for `must_change_password`.
-- `updateProfile` (non-password profile edits, deactivation) still uses the shared client at dispatch. It has principal pre- and post-checks but is outside this change.
+- **Not run on the real artifact:** the adapter hasn't been run against the real 60-file `5685575a` artifact here, because that bundle doesn't leave the workstation.
+  - The fixture proves the edit logic on a minified build.
+  - On the workstation, the pins are the gate: any difference stops the adapter before it writes.
+  - If the workstation hashes component slices differently from acorn's function-node slice, the component pin check fails closed and reports both values.
+- **Fail-closed paths:**
+  - If the shared client already holds another session when a forced reset finishes, the `must_change_password` clear is refused rather than redirected. The user then sees the gate again on next load.
+  - An open form that was invalidated by an account change has to be reopened.
+- **Not verified here:** hosted QA, the server-side delay and production are outside this change. No deploy, password change or key rotation was done.

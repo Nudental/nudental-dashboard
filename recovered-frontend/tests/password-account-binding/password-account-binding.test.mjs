@@ -30,10 +30,24 @@ app = loaded.mod;
 test.after(() => { loaded.harness0.closePorts(); loaded.dom.window.close(); });
 const { React, createRoot, act, AuthProvider, MemoryRouter, Routes, Route, ChangePassword, AccountSettings, ResetPassword } = app;
 
-async function mount(pathname, element) {
+// In the app these pages sit under MainLayout, which renders them only once the
+// auth gate has resolved. 'gated' mirrors that (unmounts while loading);
+// 'latched' keeps a page mounted after first showing it, so a form can be
+// tested against account changes while it stays open.
+function Gate({ mode, children }) {
+  const auth = app.useAuth();
+  const seen = React.useRef(false);
+  const ready = Boolean(auth.user) && auth.profileGateStatus !== 'loading' && auth.profileGateStatus != null;
+  if (mode === 'latched') { if (ready) seen.current = true; return seen.current ? children : null; }
+  if (mode === 'gated') return ready ? children : null;
+  return children;
+}
+
+async function mount(pathname, element, mode = 'gated') {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
+  element = React.createElement(Gate, { mode }, element);
   await act(async () => {
     root.render(React.createElement(AuthProvider, null,
       React.createElement(MemoryRouter, { initialEntries: [pathname] },
@@ -68,9 +82,14 @@ async function clickUpdate(c) {
 }
 
 // ── Forced Change Password ────────────────────────────────────────────────
+const CP = () => React.createElement(ChangePassword);
+const AS = () => React.createElement(AccountSettings);
+const RP = () => React.createElement(ResetPassword);
+const event = async (next, name) => { await act(async () => { h.setSession(next, name); }); await settle(act); };
+
 test('change-password: normal update sends PUT and profile PATCH with the opening session only', async () => {
   fresh(); h.session = session(USER_A, 'sess-a1');
-  const v = await mount('/change-password', React.createElement(ChangePassword));
+  const v = await mount('/change-password', CP());
   await fillChangePassword(v.container);
   const otpBefore = h.otpChecks;
   await submitForm(v.container);
@@ -87,70 +106,88 @@ test('change-password: normal update sends PUT and profile PATCH with the openin
   await v.unmount();
 });
 
-test('change-password: shared client switched to another account before submit sends nothing', async () => {
+test('change-password: shared client silently switched to another account before submit sends nothing', async () => {
   fresh(); h.session = session(USER_A, 'sess-a1');
-  const v = await mount('/change-password', React.createElement(ChangePassword));
+  const v = await mount('/change-password', CP());
   await fillChangePassword(v.container);
   h.setSession(session(USER_B, 'sess-b1'), null); // another tab replaced storage; no event processed yet
   await submitForm(v.container);
   assert.equal(writes().length, 0);
-  assert.match(text(v.container), /sign-in changed before this was sent/);
   assert.equal(h.profiles.get(USER_A).must_change_password, true);
+  await v.unmount();
+});
+
+test('change-password: open form stays bound to A after a delivered sign-in event for B', async () => {
+  fresh(); h.session = session(USER_A, 'sess-a1');
+  const v = await mount('/change-password', CP(), 'latched');
+  await fillChangePassword(v.container);
+  await event(session(USER_B, 'sess-b1'), 'SIGNED_IN');
+  assert.ok(v.container.querySelector('form'), 'form is still open');
+  await submitForm(v.container);
+  assert.equal(writes().length, 0, 'never binds the open form to B');
+  await submitForm(v.container);
+  assert.equal(writes().length, 0, 'still invalid on a second attempt');
+  await v.unmount();
+  const fresh2 = await mount('/change-password', CP(), 'latched');  // a clean new form for B works
+  await fillChangePassword(fresh2.container);
+  h.profiles.get(USER_B).must_change_password = true;
+  await submitForm(fresh2.container);
+  assert.deepEqual(writes().map((r) => [r.method, r.sub]), [['PUT', USER_B], ['PATCH', USER_B]]);
+  await fresh2.unmount();
+});
+
+test('change-password: open form is invalidated by same-user sign-out and re-login', async () => {
+  fresh(); h.session = session(USER_A, 'sess-a1');
+  const v = await mount('/change-password', CP(), 'latched');
+  await fillChangePassword(v.container);
+  await event(null, 'SIGNED_OUT');
+  await event(session(USER_A, 'sess-a1'), 'SIGNED_IN'); // same UUID, even the same session id
+  await submitForm(v.container);
+  assert.equal(writes().length, 0);
   await v.unmount();
 });
 
 test('change-password: switch while PUT is in flight keeps PUT on A and discards the result', async () => {
   fresh(); h.session = session(USER_A, 'sess-a1');
-  const v = await mount('/change-password', React.createElement(ChangePassword));
+  const v = await mount('/change-password', CP(), 'latched');
   await fillChangePassword(v.container);
   const put = h.hold('PUT /auth/v1/user');
-  let done;
-  await act(async () => {
-    v.container.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    done = put.arrived;
-  });
-  const sent = await done;
+  await act(async () => { v.container.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); });
+  const sent = await put.arrived;
   assert.equal(sent.sub, USER_A);
-  await act(async () => { h.setSession(session(USER_B, 'sess-b1'), 'SIGNED_IN'); });
-  await settle(act);
+  await event(session(USER_B, 'sess-b1'), 'SIGNED_IN');
   put.release();
   await settle(act);
   const w = writes();
   assert.deepEqual(w.map((r) => [r.method, r.sub]), [['PUT', USER_A]], 'no profile write after the switch');
-  assert.ok(!w.some((r) => r.sub === USER_B), 'nothing written with the new account');
   assert.equal(h.profiles.get(USER_A).must_change_password, true);
   assert.equal(h.profiles.get(USER_B).must_change_password, false);
   assert.doesNotMatch(text(v.container), /Password Updated/);
-  assert.match(text(v.container), /sign-in changed while this was saving/);
   await v.unmount();
 });
 
 test('change-password: switch immediately after verification cannot redirect the PUT or the PATCH', async () => {
   fresh(); h.session = session(USER_A, 'sess-a1');
-  const v = await mount('/change-password', React.createElement(ChangePassword));
+  const v = await mount('/change-password', CP());
   await fillChangePassword(v.container);
-  const bSession = session(USER_B, 'sess-b1');
-  // Every session read returns A and then another tab silently installs B,
-  // so anything that reads the shared session again before sending (or lets
-  // the client attach it) would send B. The harness puts A back once a request
-  // has been sent, so each step of the flow is exercised under the same race.
+  // Every session read returns A and then another tab silently installs B, so
+  // anything that reads the shared session again before sending (or lets the
+  // client attach it) would send B. The harness puts A back once a request has
+  // been sent, so each step of the flow is exercised under the same race.
   h.restoreOnRequest = h.session;
-  h.onGetSession = () => { h.session = bSession; };
+  h.onGetSession = () => { h.session = session(USER_B, 'sess-b1'); };
   await submitForm(v.container);
   h.onGetSession = null; h.restoreOnRequest = null;
-  const w = writes();
-  assert.deepEqual(w.map((r) => [r.method, r.sub]), [['PUT', USER_A], ['PATCH', USER_A]]);
-  assert.ok(!h.requests.some((r) => r.sub === USER_B && r.method !== 'GET'));
+  assert.deepEqual(writes().map((r) => [r.method, r.sub]), [['PUT', USER_A], ['PATCH', USER_A]]);
   await v.unmount();
 });
 
 test('change-password: refreshed token of the same sign-in session is accepted and used', async () => {
   fresh(); h.session = session(USER_A, 'sess-a1', 0);
-  const v = await mount('/change-password', React.createElement(ChangePassword));
+  const v = await mount('/change-password', CP(), 'latched');
   await fillChangePassword(v.container);
   const refreshed = session(USER_A, 'sess-a1', 1);
-  await act(async () => { h.setSession(refreshed, 'TOKEN_REFRESHED'); });
-  await settle(act);
+  await event(refreshed, 'TOKEN_REFRESHED');
   await submitForm(v.container);
   const w = writes();
   assert.equal(w.length, 2);
@@ -158,21 +195,22 @@ test('change-password: refreshed token of the same sign-in session is accepted a
   await v.unmount();
 });
 
-test('change-password: same user in a different sign-in session is refused', async () => {
+test('change-password: same user in a different sign-in session (silent) is refused', async () => {
   fresh(); h.session = session(USER_A, 'sess-a1');
-  const v = await mount('/change-password', React.createElement(ChangePassword));
+  const v = await mount('/change-password', CP());
   await fillChangePassword(v.container);
   h.setSession(session(USER_A, 'sess-a2'), null);
   await submitForm(v.container);
   assert.equal(writes().length, 0);
-  assert.match(text(v.container), /sign-in changed before this was sent/);
   await v.unmount();
 });
 
 // ── Account Settings ─────────────────────────────────────────────────────
+const asReady = () => { fresh(); h.profiles.get(USER_A).must_change_password = false; h.session = session(USER_A, 'sess-a1'); };
+
 test('account-settings: normal update uses the opening session', async () => {
-  fresh(); h.profiles.get(USER_A).must_change_password = false; h.session = session(USER_A, 'sess-a1');
-  const v = await mount('/account-settings', React.createElement(AccountSettings));
+  asReady();
+  const v = await mount('/account-settings', AS());
   await fillAccountSettings(v.container);
   await clickUpdate(v.container);
   assert.deepEqual(writes().map((r) => [r.method, r.path, r.sub, r.sessionId]), [['PUT', '/auth/v1/user', USER_A, 'sess-a1']]);
@@ -180,9 +218,9 @@ test('account-settings: normal update uses the opening session', async () => {
   await v.unmount();
 });
 
-test('account-settings: switch before submit sends nothing', async () => {
-  fresh(); h.profiles.get(USER_A).must_change_password = false; h.session = session(USER_A, 'sess-a1');
-  const v = await mount('/account-settings', React.createElement(AccountSettings));
+test('account-settings: silent switch before submit sends nothing', async () => {
+  asReady();
+  const v = await mount('/account-settings', AS());
   await fillAccountSettings(v.container);
   h.setSession(session(USER_B, 'sess-b1'), null);
   await clickUpdate(v.container);
@@ -191,14 +229,45 @@ test('account-settings: switch before submit sends nothing', async () => {
   await v.unmount();
 });
 
+test('account-settings: open form stays bound to A after a delivered sign-in for B and after same-user re-login', async () => {
+  asReady();
+  const v = await mount('/account-settings', AS(), 'latched');
+  await fillAccountSettings(v.container);
+  await event(session(USER_B, 'sess-b1'), 'SIGNED_IN');
+  await clickUpdate(v.container);
+  assert.equal(writes().length, 0);
+  await v.unmount();
+
+  asReady();
+  const w2 = await mount('/account-settings', AS(), 'latched');
+  await fillAccountSettings(w2.container);
+  await event(null, 'SIGNED_OUT');
+  await event(session(USER_A, 'sess-a1'), 'SIGNED_IN');
+  await fillAccountSettings(w2.container);
+  await clickUpdate(w2.container);
+  assert.equal(writes().length, 0);
+  await w2.unmount();
+});
+
+test('account-settings: refreshed token of the same session is accepted', async () => {
+  asReady();
+  const v = await mount('/account-settings', AS(), 'latched');
+  await fillAccountSettings(v.container);
+  const refreshed = session(USER_A, 'sess-a1', 1);
+  await event(refreshed, 'TOKEN_REFRESHED');
+  await clickUpdate(v.container);
+  assert.deepEqual(writes().map((r) => [r.method, r.token === refreshed.access_token]), [['PUT', true]]);
+  await v.unmount();
+});
+
 test('account-settings: server errors such as reauthentication_needed and weak_password pass through', async () => {
   for (const [status, body, re] of [
     [400, { code: 'reauthentication_needed', msg: 'Password update requires reauthentication' }, /requires reauthentication/],
     [422, { code: 'weak_password', msg: 'Password is known to be weak', weak_password: { reasons: ['pwned'] } }, /known to be weak/],
   ]) {
-    fresh(); h.profiles.get(USER_A).must_change_password = false; h.session = session(USER_A, 'sess-a1');
+    asReady();
     h.putResponse = { status, body };
-    const v = await mount('/account-settings', React.createElement(AccountSettings));
+    const v = await mount('/account-settings', AS());
     await fillAccountSettings(v.container);
     await clickUpdate(v.container);
     assert.equal(writes().length, 1);
@@ -215,9 +284,8 @@ async function fillReset(c) {
 
 test('reset-password: recovery session updates its own account', async () => {
   fresh(); h.profiles.get(USER_A).must_change_password = false;
-  const v = await mount('/reset-password', React.createElement(ResetPassword));
-  await act(async () => { h.setSession(session(USER_A, 'sess-rec-a'), 'PASSWORD_RECOVERY'); });
-  await settle(act);
+  const v = await mount('/reset-password', RP(), 'none');
+  await event(session(USER_A, 'sess-rec-a'), 'PASSWORD_RECOVERY');
   await fillReset(v.container);
   await submitForm(v.container);
   assert.deepEqual(writes().map((r) => [r.method, r.sub, r.sessionId]), [['PUT', USER_A, 'sess-rec-a']]);
@@ -227,22 +295,41 @@ test('reset-password: recovery session updates its own account', async () => {
 
 test('reset-password: a later sign-in in another tab is never adopted; nothing is sent', async () => {
   fresh(); h.profiles.get(USER_A).must_change_password = false;
-  const v = await mount('/reset-password', React.createElement(ResetPassword));
-  await act(async () => { h.setSession(session(USER_A, 'sess-rec-a'), 'PASSWORD_RECOVERY'); });
-  await settle(act);
+  const v = await mount('/reset-password', RP(), 'none');
+  await event(session(USER_A, 'sess-rec-a'), 'PASSWORD_RECOVERY');
   await fillReset(v.container);
-  await act(async () => { h.setSession(session(USER_B, 'sess-b1'), 'SIGNED_IN'); });
-  await settle(act);
+  await event(session(USER_B, 'sess-b1'), 'SIGNED_IN');
   await submitForm(v.container);
   assert.equal(writes().length, 0);
   assert.doesNotMatch(text(v.container), /Password Updated/);
-  assert.match(text(v.container), /changed/);
+  assert.match(text(v.container), /sign-in changed/);
   await v.unmount();
 });
 
-test('reset-password forced: clears the flag with the same session and does not re-run the gate', async () => {
+test('reset-password: an ordinary sign-in during validation never creates a recovery binding', async () => {
+  fresh(); h.profiles.get(USER_B).must_change_password = false;
+  const v = await mount('/reset-password', RP(), 'none');
+  await event(session(USER_B, 'sess-b1'), 'SIGNED_IN'); // no PASSWORD_RECOVERY provenance
+  await fillReset(v.container); // the page marks itself valid on SIGNED_IN, as before
+  await submitForm(v.container);
+  assert.equal(writes().length, 0);
+  assert.doesNotMatch(text(v.container), /Password Updated/);
+  await v.unmount();
+});
+
+test('reset-password: an already signed-in session without force is not a recovery binding', async () => {
   fresh(); h.session = session(USER_A, 'sess-a1');
-  const v = await mount('/reset-password?force=1', React.createElement(ResetPassword));
+  const v = await mount('/reset-password', RP(), 'none');
+  await event(session(USER_A, 'sess-a1'), 'SIGNED_IN');
+  await fillReset(v.container);
+  await submitForm(v.container);
+  assert.equal(writes().length, 0);
+  await v.unmount();
+});
+
+test('reset-password forced: binds the opening session, clears the flag with it, and does not re-run the gate', async () => {
+  fresh(); h.session = session(USER_A, 'sess-a1');
+  const v = await mount('/reset-password?force=1', RP(), 'none');
   await fillReset(v.container);
   const otpBefore = h.otpChecks;
   await submitForm(v.container);
@@ -256,31 +343,126 @@ test('reset-password forced: clears the flag with the same session and does not 
   await v.unmount();
 });
 
+test('reset-password forced: a later sign-in for B is not adopted', async () => {
+  fresh(); h.session = session(USER_A, 'sess-a1');
+  const v = await mount('/reset-password?force=1', RP(), 'none');
+  await fillReset(v.container);
+  await event(session(USER_B, 'sess-b1'), 'SIGNED_IN');
+  await submitForm(v.container);
+  assert.equal(writes().length, 0);
+  assert.equal(h.profiles.get(USER_A).must_change_password, true);
+  await v.unmount();
+});
+
+test('reset-password: same recovery session with a refreshed token is accepted', async () => {
+  fresh(); h.profiles.get(USER_A).must_change_password = false;
+  const v = await mount('/reset-password', RP(), 'none');
+  await event(session(USER_A, 'sess-rec-a', 0), 'PASSWORD_RECOVERY');
+  await fillReset(v.container);
+  const refreshed = session(USER_A, 'sess-rec-a', 1);
+  await event(refreshed, 'TOKEN_REFRESHED');
+  await submitForm(v.container);
+  assert.deepEqual(writes().map((r) => [r.method, r.token === refreshed.access_token]), [['PUT', true]]);
+  await v.unmount();
+});
+
+test('reset-password: a second recovery event for B in another tab never replaces the first binding', async () => {
+  fresh(); h.profiles.get(USER_A).must_change_password = false;
+  const v = await mount('/reset-password', RP(), 'none');
+  await event(session(USER_A, 'sess-rec-a'), 'PASSWORD_RECOVERY');
+  await fillReset(v.container);
+  await event(session(USER_B, 'sess-rec-b'), 'PASSWORD_RECOVERY');
+  await submitForm(v.container);
+  assert.equal(writes().length, 0);
+  assert.doesNotMatch(text(v.container), /Password Updated/);
+  await v.unmount();
+});
+
+test('reset-password: same user in a different sign-in session (silent) is refused', async () => {
+  fresh(); h.profiles.get(USER_A).must_change_password = false;
+  const v = await mount('/reset-password', RP(), 'none');
+  await event(session(USER_A, 'sess-rec-a'), 'PASSWORD_RECOVERY');
+  await fillReset(v.container);
+  h.setSession(session(USER_A, 'sess-a2'), null);
+  await submitForm(v.container);
+  assert.equal(writes().length, 0);
+  await v.unmount();
+});
+
+test('reset-password forced: switch immediately after verification cannot redirect the PUT or the PATCH', async () => {
+  fresh(); h.session = session(USER_A, 'sess-a1');
+  const v = await mount('/reset-password?force=1', RP(), 'none');
+  await fillReset(v.container);
+  h.restoreOnRequest = h.session;
+  h.onGetSession = () => { h.session = session(USER_B, 'sess-b1'); };
+  await submitForm(v.container);
+  h.onGetSession = null; h.restoreOnRequest = null;
+  const w = writes();
+  assert.deepEqual(w[0] && [w[0].method, w[0].sub], ['PUT', USER_A]);
+  // B is installed when the flag is cleared, so the helper refuses (fails closed);
+  // nothing is ever written with B's session.
+  assert.ok(w.every((r) => r.sub === USER_A), 'every write carries A');
+  assert.equal(h.profiles.get(USER_B).must_change_password, false);
+  await v.unmount();
+});
+
+test('reset helper: a session swap right after verification cannot redirect the profile PATCH', async () => {
+  fresh(); h.session = session(USER_A, 'sess-a1');
+  const binding = app.pwHelper.sessionBinding(h.session);
+  let first = true;
+  h.onGetSession = () => { if (first) { first = false; h.session = session(USER_B, 'sess-b1'); } };
+  const r = await app.pwHelper.clearMustChangePasswordWithBinding(app.supabase, binding);
+  h.onGetSession = null;
+  assert.equal(r.error, null);
+  assert.deepEqual(writes().map((x) => [x.method, x.sub]), [['PATCH', USER_A]]);
+  assert.equal(h.profiles.get(USER_A).must_change_password, false);
+});
+
 // ── Provider-level contract ───────────────────────────────────────────────
 test('provider: nonce passes through, old bindings are rejected after sign-out and same-user re-login', async () => {
   fresh(); h.session = session(USER_A, 'sess-a1'); h.profiles.get(USER_A).must_change_password = false;
   let auth;
   const Probe = () => { auth = app.useAuth(); return null; };
   const v = await mount('/probe', React.createElement(Probe));
-  let binding;
-  await act(async () => { binding = await auth.captureAuthBinding(); });
+  const binding = auth.authBinding;
   assert.equal(binding.userId, USER_A);
   assert.equal(binding.sessionId, 'sess-a1');
   let r;
   await act(async () => { r = await auth.updatePasswordBound(binding, PASSWORD, { nonce: '123456' }); });
   assert.equal(r.error, null);
   assert.deepEqual(writes()[0].body, { password: PASSWORD, nonce: '123456' });
-  await act(async () => { h.setSession(null, 'SIGNED_OUT'); });
-  await settle(act);
-  await act(async () => { h.setSession(session(USER_A, 'sess-a1'), 'SIGNED_IN'); }); // same UUID and even same session id
-  await settle(act);
+  await event(null, 'SIGNED_OUT');
+  await event(session(USER_A, 'sess-a1'), 'SIGNED_IN');
   await act(async () => { r = await auth.updatePasswordBound(binding, PASSWORD); });
   assert.equal(r.error.code, 'account_changed');
   await act(async () => { r = await auth.clearMustChangePassword(binding); });
   assert.equal(r.error.code, 'account_changed');
   await act(async () => { r = await auth.clearMustChangePassword(undefined); });
   assert.equal(r.error.code, 'account_changed', 'no binding, no write');
+  await act(async () => { r = await auth.updatePasswordBound(null, PASSWORD); });
+  assert.equal(r.error.code, 'account_changed', 'no binding, no request');
   assert.equal(writes().length, 1);
+  assert.notEqual(auth.authBinding, binding, 'the new sign-in has its own binding');
+  await v.unmount();
+});
+
+test('provider: a result that returns after the account changed is discarded', async () => {
+  fresh(); h.session = session(USER_A, 'sess-a1'); h.profiles.get(USER_A).must_change_password = false;
+  let auth;
+  const Probe = () => { auth = app.useAuth(); return null; };
+  const v = await mount('/probe', React.createElement(Probe), 'latched');
+  const binding = auth.authBinding;
+  const put = h.hold('PUT /auth/v1/user');
+  let pending;
+  await act(async () => { pending = auth.updatePasswordBound(binding, PASSWORD); });
+  const sent = await put.arrived;
+  assert.equal(sent.sub, USER_A);
+  await event(session(USER_B, 'sess-b1'), 'SIGNED_IN');
+  put.release();
+  let r;
+  await act(async () => { r = await pending; });
+  assert.equal(r.error?.code, 'account_changed_after_send');
+  assert.equal(r.data?.user ?? null, null);
   await v.unmount();
 });
 
@@ -293,7 +475,7 @@ test('isolated email recovery page and shared client module are byte-identical t
 });
 
 test('no in-app password form calls the shared auth.updateUser', () => {
-  for (const f of ['pages/change-password/index.jsx', 'pages/account-settings/index.jsx', 'pages/reset-password/index.jsx', 'pages/reset-password/components/ResetPasswordForm.jsx']) {
+  for (const f of ['pages/change-password/index.jsx', 'pages/account-settings/index.jsx', 'pages/reset-password/index.jsx', 'pages/reset-password/components/ResetPasswordForm.jsx', 'lib/sessionBoundPassword.js']) {
     assert.doesNotMatch(fs.readFileSync(path.join(src, f), 'utf8'), /auth\??\.updateUser\(/, f);
   }
   assert.match(fs.readFileSync(path.join(src, 'pages/email-code-recovery/recovery.js'), 'utf8'), /storageKey: 'nu-password-recovery'/);

@@ -1,7 +1,13 @@
-M1 dispatch PUT with the shared client current session: 1 failing -> ['4 - change-password: switch immediately after verification cannot redirec']
-M2 profile PATCH without the bound Authorization header: 1 failing -> ['4 - change-password: switch immediately after verification cannot redirec']
-M3 keep late PUT result after the account changed: 1 failing -> ['3 - change-password: switch while PUT is in flight keeps PUT on A and dis']
-M4 skip the dispatch-time session check: 2 failing -> ['5 - change-password: refreshed token of the same sign-in session is accep', '6 - change-password: same user in a different sign-in session is refused']
-M5 reset page adopts a later sign-in: 0 failing -> []
-M6 reset page re-captures on every user change: 0 failing -> []
-M5+M6 reset page re-captures and adopts a later sign-in: ['1 - tests/password-account-binding/password-account-binding.test.mjs']
+Mutation checks (2026-12-06). Each mutation is applied to the source, the source test suite is run, and the file is restored (hashes re-verified afterwards).
+A mutation is killed when at least one test fails. Result: 10/10 killed.
+
+M1 change-password follows the live authBinding instead of the frozen form binding: 2 failing -> ['3 - change-password: open form stays bound to A after a delivered sign-in event for', '4 - change-password: open form is invalidated by same-user sign-out and re-login']
+M2 account-settings follows the live authBinding: 1 failing -> ['11 - account-settings: open form stays bound to A after a delivered sign-in for B a']
+M3 provider PUT uses the stored token without the dispatch-time session check: 3 failing -> ['7 - change-password: refreshed token of the same sign-in session is accepted and us', '8 - change-password: same user in a different sign-in session (silent) is refused', '12 - account-settings: refreshed token of the same session is accepted']
+M4 provider PUT keeps a late result after the account changed: 1 failing -> ['26 - provider: a result that returns after the account changed is discarded']
+M5 provider profile PATCH without the bound Authorization header: 1 failing -> ['6 - change-password: switch immediately after verification cannot redirect the PUT ']
+M6 reset binding captured on any event (no recovery provenance): 2 failing -> ['16 - reset-password: an ordinary sign-in during validation never creates a recovery', '17 - reset-password: an already signed-in session without force is not a recovery b']
+M7 reset binding replaced by a later event: 1 failing -> ['21 - reset-password: a second recovery event for B in another tab never replaces th']
+M8 helper accepts a different session of the same user: 1 failing -> ['22 - reset-password: same user in a different sign-in session (silent) is refused']
+M9 helper profile PATCH without the bound Authorization header: 1 failing -> ['24 - reset helper: a session swap right after verification cannot redirect the prof']
+M10 reset page never resets the slot on mount: 4 failing -> ['14 - reset-password: recovery session updates its own account', '18 - reset-password forced: binds the opening session, clears the flag with it, and', '20 - reset-password: same recovery session with a refreshed token is accepted', '23 - reset-password forced: switch immediately after verification cannot redirect t']
