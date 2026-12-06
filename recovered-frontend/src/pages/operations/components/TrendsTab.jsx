@@ -5,7 +5,7 @@ import {
 import { fmtCurrency, fmtNum, getLastNMonths, monthLabel } from '../../../services/operationsService';
 import { resolveOfficeName, OFFICE_MAP, LOCATION_ID_MAP } from '../../../constants/offices';
 import { ascendApi } from '../../../services/ascendApi';
-import { fetchFinancialReportForOffices } from '../../../services/dentrixNormalizedService';
+import { fetchFinancialReportForOffices, financialAmount } from '../../../services/dentrixNormalizedService';
 
 const FALLBACK_COLORS = ['#0d9488', '#4f46e5', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'];
 
@@ -104,17 +104,6 @@ const TrendsTab = ({ dateRange, officeIds, offices }) => {
             ascendApi?.getPatients(startDate, endDate, locationId)?.catch(() => null),
             ascendApi?.getAppointmentsSummary(startDate, endDate, locationId)?.catch(() => null),
           ])?.then(([prod, coll, patients, appts]) => {
-            // Stage 3B: null-preserving — API failure (null response) or missing field → null.
-            // Real backend 0 is preserved as 0. Only undefined/null/missing → null.
-            // Do NOT use ?? 0 or || 0 on Dentrix API fields.
-            const adjVal = prod !== null
-              ? (safeNum(prod?.adjustments) !== null
-                  ? Math.abs(safeNum(prod?.adjustments))
-                  : safeNum(prod?.writeOffs) !== null
-                    ? Math.abs(safeNum(prod?.writeOffs))
-                    : null)
-              : null;
-
             const brokenVal = appts !== null
               ? (safeNum(appts?.brokenAppointments) !== null
                   ? safeNum(appts?.brokenAppointments)
@@ -124,13 +113,13 @@ const TrendsTab = ({ dateRange, officeIds, offices }) => {
             return {
               month: monthLabel(year, month),
               // UCR / Gross Production — full billed fee before reductions
-              ucr_production: prod !== null ? safeNum(prod?.grossProduction) : null,
+              ucr_production: prod !== null ? financialAmount(prod?.grossProduction) : null,
               // Net Production — after adjustments
-              net_production: prod !== null ? safeNum(prod?.netProduction) : null,
-              // Production Adjustments — reductions (stored as negative, display as positive for chart)
-              production_adjustments: adjVal,
+              net_production: prod !== null ? financialAmount(prod?.netProduction) : null,
+              // Adjustments are signed by the source. Write-offs are a separate measure.
+              production_adjustments: financialAmount(prod?.adjustments),
               // Collections — actual money collected
-              collections: coll !== null ? safeNum(coll?.totalCollections) : null,
+              collections: coll !== null ? financialAmount(coll?.totalCollections) : null,
               new_patients: patients !== null ? safeNum(patients?.newPatients) : null,
               broken_appointments: brokenVal,
             };
@@ -253,7 +242,7 @@ const TrendsTab = ({ dateRange, officeIds, offices }) => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <TrendChart
           title="Production Adjustments (12 Months)"
-          subtitle="PPO write-offs, contractual reductions, discounts · Missing months show as chart gaps (N/A)"
+          subtitle="Signed production adjustments · Missing months show as chart gaps (N/A)"
           data={adjustmentsData}
           officeNames={[officeKey]}
           formatter={(v) => fmtCurrency(v)}
