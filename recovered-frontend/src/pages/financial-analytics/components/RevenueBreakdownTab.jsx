@@ -150,7 +150,8 @@ const RevenueBreakdownTab = ({ dateRange, selectedOffices, refreshKey }) => {
     setError(null);
 
     const requireFinancialData = (production, collections) => {
-      const values = [production?.grossProduction, production?.adjustments ?? production?.writeOffs,
+      // Signed adjustments only: write-offs are a separate measure, never a fallback.
+      const values = [production?.grossProduction, production?.adjustments,
         production?.netProduction, collections?.patientCollections, collections?.insuranceCollections,
         collections?.totalCollections ?? collections?.collections];
       if (production?.error || collections?.error || values.some(value => typeof value !== 'number' || !Number.isFinite(value))) {
@@ -194,7 +195,7 @@ const RevenueBreakdownTab = ({ dateRange, selectedOffices, refreshKey }) => {
               name: office?.name,
               color: office?.color,
               grossProduction: op?.grossProduction ?? 0,
-              adjustments: op?.adjustments ?? op?.writeOffs ?? 0,
+              adjustments: op?.adjustments,
               netProduction: op?.netProduction ?? 0,
               patientCollections: oc?.patientCollections ?? 0,
               insuranceCollections: oc?.insuranceCollections ?? 0,
@@ -213,7 +214,7 @@ const RevenueBreakdownTab = ({ dateRange, selectedOffices, refreshKey }) => {
             name: officeName,
             color: OFFICE_MAP?.[selectedOffices?.[0]]?.color || '#9CA3AF',
             grossProduction: prod?.grossProduction ?? 0,
-            adjustments: prod?.adjustments ?? prod?.writeOffs ?? 0,
+            adjustments: prod?.adjustments,
             netProduction: prod?.netProduction ?? 0,
             patientCollections: coll?.patientCollections ?? 0,
             insuranceCollections: coll?.insuranceCollections ?? 0,
@@ -248,9 +249,8 @@ const RevenueBreakdownTab = ({ dateRange, selectedOffices, refreshKey }) => {
 
   // ── Derived values ──────────────────────────────────────────────────────────
   const grossProduction = prodData?.grossProduction ?? 0;
-  const rawAdjustments = prodData?.adjustments ?? prodData?.writeOffs ?? 0;
-  // Adjustments are stored as negative in API; ensure negative for display
-  const productionAdjustments = rawAdjustments <= 0 ? rawAdjustments : -rawAdjustments;
+  // Signed source adjustments as reported (a positive adjustment is not flipped).
+  const productionAdjustments = prodData?.adjustments ?? 0;
   const netProduction = prodData?.netProduction ?? grossProduction + productionAdjustments;
   const adjustmentRatio =
     grossProduction !== 0 ? (Math.abs(productionAdjustments) / grossProduction) * 100 : 0;
@@ -685,7 +685,7 @@ const RevenueBreakdownTab = ({ dateRange, selectedOffices, refreshKey }) => {
               </thead>
               <tbody>
                 {officeBreakdown?.map((row, i) => {
-                  const adjNeg = row?.adjustments <= 0 ? row?.adjustments : -row?.adjustments;
+                  const adjNeg = row?.adjustments;
                   const netProd = row?.netProduction ?? row?.grossProduction + adjNeg;
                   const rate = netProd !== 0 ? (row?.totalCollections / Math.abs(netProd)) * 100 : 0;
                   return (
@@ -700,7 +700,7 @@ const RevenueBreakdownTab = ({ dateRange, selectedOffices, refreshKey }) => {
                         </div>
                       </td>
                       <td className="py-2 px-2 text-right text-muted-foreground">{fmtCurrency(row?.grossProduction)}</td>
-                      <td className="py-2 px-2 text-right text-red-600">{fmtCurrency(adjNeg)}</td>
+                      <td className={`py-2 px-2 text-right ${adjNeg < 0 ? 'text-red-600' : 'text-foreground'}`}>{fmtCurrency(adjNeg)}</td>
                       <td className="py-2 px-2 text-right font-semibold text-foreground">{fmtCurrency(netProd)}</td>
                       <td className="py-2 px-2 text-right text-blue-600">{fmtCurrency(row?.patientCollections)}</td>
                       <td className="py-2 px-2 text-right text-purple-600">{fmtCurrency(row?.insuranceCollections)}</td>
@@ -719,7 +719,7 @@ const RevenueBreakdownTab = ({ dateRange, selectedOffices, refreshKey }) => {
                     <td className="py-2 px-2 text-foreground">Total</td>
                     <td className="py-2 px-2 text-right text-muted-foreground">{fmtCurrency(officeTotal?.grossProduction)}</td>
                     <td className="py-2 px-2 text-right text-red-600">
-                      {fmtCurrency(officeTotal?.adjustments <= 0 ? officeTotal?.adjustments : -officeTotal?.adjustments)}
+                      {fmtCurrency(officeTotal?.adjustments)}
                     </td>
                     <td className="py-2 px-2 text-right text-foreground">{fmtCurrency(officeTotal?.netProduction)}</td>
                     <td className="py-2 px-2 text-right text-blue-600">{fmtCurrency(officeTotal?.patientCollections)}</td>

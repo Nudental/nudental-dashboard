@@ -15,13 +15,20 @@ test('recovery clears the previous error and restores the complete trend',async(
 test('a superseded failure cannot replace a newer successful chart',async()=>{const r=setup(),normal=r.api.getProduction,pending=[];r.api.getProduction=()=>new Promise((resolve,reject)=>pending.push({resolve,reject}));const cleanup=r.run();cleanup();r.api.getProduction=normal;r.run();await flush();assert.equal(r.state.data.length,12);pending.forEach(p=>p.reject(Error('Obsolete QA failure')));await flush();assert.equal(r.state.error,null);assert.equal(r.state.data.length,12);assert.equal(r.state.loading,false)});
 test('actual trend rendering shows the availability alert for every chart type',()=>{const chart=fs.readFileSync(path.join(root,'src/pages/financial-analytics/components/ChartVisualization.jsx'),'utf8'),ca=parser.parse(chart,{sourceType:'module',plugins:['jsx']}),render=find(ca,n=>n.type==='VariableDeclarator'&&n.id.name==='renderTrendChart').init,esbuild=require(path.join(process.env.NDASH_PARSER_ROOT,'node_modules/esbuild')),compiled=esbuild.transformSync('const render='+chart.slice(render.start,render.end)+';render',{loader:'jsx',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'}).code;for(const chartType of ['line','bar','scatter']){const fn=vm.runInNewContext(compiled,{data:{error:'QA unavailable'},loading:false,chartType,trendData:[],React:{createElement:(tag,props,...children)=>({tag,props,children})}});const tree=fn();assert.equal(tree.props.role,'alert');assert(JSON.stringify(tree).includes('QA unavailable'));assert(!JSON.stringify(tree).includes('No data yet'))}});
 
-test('A verified decimal string is a source value, including real zero', async () => {
-  const r=setup();
-  r.api.getProduction=async()=>({netProduction:'0',grossProduction:'1.50',adjustments:'-1.50'});
-  r.api.getCollections=async()=>({totalCollections:'2.25'});
-  r.run(); await flush();
-  assert.equal(r.state.data.length,12);
-  assert(r.state.data.every(p=>p.revenue===0 && p.collections===2.25 && p.adjustments===1.5));
+test('Verified numeric strings keep the adjustment sign and real zero', async () => {
+  for (const adjustment of ['-1.50', '0', '1.50']) {
+    const r = setup();
+    r.api.getProduction = async () => ({netProduction: '0', grossProduction: '1.50', adjustments: adjustment, writeOffs: 9});
+    r.api.getCollections = async () => ({totalCollections: '2.25'});
+    r.run();
+    await flush();
+    assert.equal(r.state.data.length, 12);
+    for (const point of r.state.data) {
+      assert.equal(point.revenue, 0);
+      assert.equal(point.collections, 2.25);
+      assert.equal(point.adjustments, Number(adjustment));
+    }
+  }
 });
 
 test('Pending and invalid selections never issue a financial read', async () => {

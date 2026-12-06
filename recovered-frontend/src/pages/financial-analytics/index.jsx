@@ -259,8 +259,10 @@ const FinancialAnalyticsContent = ({ permissions }) => {
               ucrProduction: amount(prod?.grossProduction),
               // Net Production — after adjustments (primary display metric)
               revenue: net,
-              // Production Adjustments — reductions (displayed as positive for chart)
-              adjustments: (() => { const a = amount(prod?.adjustments ?? prod?.writeOffs); return a == null ? null : Math.abs(a); })(),
+              // Production Adjustments — the source's signed adjustments only, kept signed.
+              // Write-offs are a separate measure and never stand in for missing
+              // adjustments: missing stays null, a real 0 stays 0.
+              adjustments: amount(prod?.adjustments),
               collections: Math.abs(total),
               });
             });
