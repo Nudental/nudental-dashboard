@@ -166,10 +166,16 @@ export const fetchFinancialScatterPoints = async (trendData, officeIds = [], isC
 export const fetchFinancialReportForOffices = async (method, startDate, endDate, officeIds = []) => {
   if (!['getProduction', 'getCollections'].includes(method)) throw new Error('Unsupported financial report.');
   const scope = resolveFinancialOfficeScope(officeIds);
+  // The middleware reports source:"unavailable" (with zero-filled totals) when
+  // its source tables are empty. Those zeros are not observations.
+  const verified = (row) => {
+    if (row?.source === 'unavailable') throw new Error('Financial report unavailable: source data is not loaded for this period.');
+    return row;
+  };
   if (scope.all || scope.locationIds.length === 1) {
-    return ascendApi[method](startDate, endDate, scope.all ? null : scope.locationIds[0]);
+    return verified(await ascendApi[method](startDate, endDate, scope.all ? null : scope.locationIds[0]));
   }
-  const rows = await Promise.all(scope.locationIds.map(locationId => ascendApi[method](startDate, endDate, locationId)));
+  const rows = (await Promise.all(scope.locationIds.map(locationId => ascendApi[method](startDate, endDate, locationId)))).map(verified);
   const sum = (keys, fallback) => rows.reduce((total, row) => {
     const value = keys.map(key => row?.[key]).find(value => value != null) ?? fallback;
     if (value == null || value === '' || !Number.isFinite(Number(value))) {
@@ -181,7 +187,8 @@ export const fetchFinancialReportForOffices = async (method, startDate, endDate,
   return method === 'getProduction' ? {
     grossProduction: sum(['grossProduction']),
     netProduction: sum(['netProduction']),
-    adjustments: sum(['adjustments', 'writeOffs'], 0),
+    // Signed: the source always returns adjustments; a missing value is unavailable, not 0.
+    adjustments: sum(['adjustments']),
   } : {
     insuranceCollections: sum(['insuranceCollections', 'insurance_collections']),
     patientCollections: sum(['patientCollections', 'patient_collections']),
