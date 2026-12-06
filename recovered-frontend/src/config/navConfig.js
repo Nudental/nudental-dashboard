@@ -539,6 +539,13 @@ export const ROUTE_TO_NAV = NAV_GROUPS?.reduce((acc, group) => {
  */
 export function isNavItemVisible(item, userProfile, hasPermission) {
   if (item?.id === "transaction-audit") return canReadRawRegisters(userProfile);
+  // Active, approved general staff can reach their assigned-office operational
+  // Performance view (/office-performance -> StaffOfficeScorecard) even when
+  // QA's broad Office Performance grant is disabled; inactive/unapproved staff
+  // are hidden even with a historical broad flag.
+  if (item?.id === 'office-performance' && userProfile?.role === 'staff') {
+    return userProfile?.is_active === true && userProfile?.is_approved === true;
+  }
   // Preserve the already-published private communications access exactly.
   if (['office-texts', 'internal-campaigns'].includes(item?.id)) {
     return userProfile?.role === 'super_admin' || (userProfile?.role === 'regional_manager' &&

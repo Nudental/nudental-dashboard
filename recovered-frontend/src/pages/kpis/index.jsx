@@ -37,6 +37,7 @@ import ProductionCollectionsPanel from '../../components/ProductionCollectionsPa
 import { getLocationIdByOfficeId } from '../../constants/offices';
 import useRolePermissions from '../../hooks/useRolePermissions';
 import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 import { AlertTriangle, RefreshCw, X } from 'lucide-react';
 
 const ALLOWED_ROLES = ['super_admin', 'admin', 'regional_manager', 'regional_clinical_manager'];
@@ -55,7 +56,7 @@ const KPI_TABS = [
   { id: 'specialty_providers', label: 'Specialty Providers' },
 ];
 
-const KpisDashboard = () => {
+const KpisDashboardContent = () => {
   const { userProfile, loading: authLoading, profileLoading } = useAuth();
   const navigate = useNavigate();
   const { hasPermission, loading: permLoading } = useRolePermissions();
@@ -137,11 +138,6 @@ const KpisDashboard = () => {
     { label: 'Dashboard', path: '/executive-overview' },
     { label: 'KPIs' },
   ];
-
-  // Page-level guard: replace navigate redirect with AccessDenied panel
-  if (!authLoading && !profileLoading && !permLoading && userProfile && !isSuperAdmin && !ALLOWED_ROLES?.includes(userProfile?.role) && !hasPermission('performance.kpis.view')) {
-    return <AccessDenied message="KPIs Dashboard is restricted. Contact your administrator to request access." />;
-  }
 
   // Switch to first allowed tab if current is restricted
   useEffect(() => {
@@ -698,5 +694,20 @@ const KpisDashboard = () => {
     </div>
   );
 };
+
+// Same access rule as before, decided before the page body mounts. Under
+// 39e3486, regional_clinical_manager is routed to /my-office-scorecard in
+// MainLayout before this page mounts.
+const KpisDashboard = () => (
+  <PageAccessGate
+    label="KPIs Dashboard"
+    deniedMessage="KPIs Dashboard is restricted. Contact your administrator to request access."
+    allow={(profile, hasPermission) =>
+      profile?.role === 'super_admin' || ALLOWED_ROLES.includes(profile?.role) || hasPermission('performance.kpis.view')
+    }
+  >
+    <KpisDashboardContent />
+  </PageAccessGate>
+);
 
 export default KpisDashboard;
