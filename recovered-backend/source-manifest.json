@@ -725,7 +725,7 @@
   {
     "source_file": "middleware/sync.py",
     "sha256": "7507b781b2cdb40786ef75c2ac052e15c85e8f0b8a5e11ac11348a2af5fa1e5f",
-    "template_sha256": "a259ecda8be6d45cbf57abc25210430ed69e365542a24f0ce1578aec8702aae4",
+    "template_sha256": "3d6ccebedbb46a7384a1ead1e5fde4bcd27d9037d61feacc7d83dd46eeac7dc8",
     "round_trip_exact": false
   },
   {

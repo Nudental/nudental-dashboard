@@ -407,6 +407,26 @@ def _rebuild_distribution_lines_for_item(conn: sqlite3.Connection, source_table:
     )
 
 
+def _patient_writer(conn, *, missing_only):
+    """Build one named-column insert for the cache shape present on this connection."""
+    columns = ["id", "first_name", "last_name", "created_date", "location_id", "last_modified", "raw"]
+    preferred = any(column["name"] == "preferred_location_id" for column in conn.execute("PRAGMA table_info(patients)"))
+    updates = [f"{col}=excluded.{col}" for col in columns if col != "id"]
+    if preferred:
+        columns.append("preferred_location_id")
+        updates.append("preferred_location_id=COALESCE(excluded.preferred_location_id,patients.preferred_location_id)")
+    conflict = "DO NOTHING" if missing_only else "DO UPDATE SET " + ",".join(updates)
+    placeholders = ",".join("?" for _ in columns)
+    sql = f"INSERT INTO patients ({','.join(columns)}) VALUES ({placeholders}) ON CONFLICT(id) {conflict}"
+
+    def write(row, payload):
+        if preferred:
+            row += (_extract_nested_id(payload.get("preferredLocation")),)
+        return conn.execute(sql, row).rowcount
+
+    return write
+
+
 def _sync_table(
     client: AscendClient,
     conn: sqlite3.Connection,
@@ -418,6 +438,7 @@ def _sync_table(
 ):
     """Generic cursor-based sync for a table."""
     last_id = _get_last_id(conn, table_name)
+    write_patient = _patient_writer(conn, missing_only=False) if table_name == "patients" else None
     params = dict(extra_params or {})
     params["pageSize"] = PAGE_SIZE
 
@@ -478,10 +499,13 @@ def _sync_table(
             for item in items:
                 try:
                     row = row_mapper(item)
-                    conn.execute(
-                        f"INSERT OR REPLACE INTO {table_name} VALUES ({','.join(['?']*len(row))})",
-                        row,
-                    )
+                    if write_patient:
+                        write_patient(row, item)
+                    else:
+                        conn.execute(
+                            f"INSERT OR REPLACE INTO {table_name} VALUES ({','.join(['?']*len(row))})",
+                            row,
+                        )
                     page_sqlite_ok += 1
 
                     # FIX-7: Materialize distributions for fast joins
@@ -848,7 +872,7 @@ def _sync_all_locked(client, conn):
     except Exception as e:
         logger.warning(f"claim_location_id backfill failed (non-fatal): {e}")
 
-    conn.close()
+    # The caller owns this connection through the final gap-fill transaction.
 
     # FIX-5: After incremental sync, refresh records with empty distributions.
     # Run for recent data (last 90 days) to catch payments updated after initial sync.
@@ -888,7 +912,7 @@ def _sync_all_locked(client, conn):
             SELECT cp.patient_id
             FROM charged_patients cp
             LEFT JOIN patients p ON cp.patient_id = p.id
-            WHERE p.id IS NULL
+            WHERE p.id IS NULL AND cp.patient_id IS NOT NULL AND trim(cp.patient_id) <> ''
         """).fetchall()
         missing_ids = [r["patient_id"] for r in missing_rows]
 
@@ -896,18 +920,19 @@ def _sync_all_locked(client, conn):
             logger.info(f"Patient gap-fill: {len(missing_ids)} missing patient(s) found — fetching from Dentrix API")
             gf_ok = 0
             gf_fail = 0
+            from urllib.parse import quote
+            write_missing = _patient_writer(conn, missing_only=True)
             for pid in missing_ids:
                 try:
-                    status, body, _ = client.get(f"/v1/patients/{pid}")
+                    endpoint = "/v1/patients/" + quote(str(pid), safe="")
+                    status, body, _ = client.get(endpoint)
                     if status != 200:
                         gf_fail += 1
                         continue
                     data = body.get("data") if isinstance(body, dict) else body
-                    if not isinstance(data, dict) or not data.get("id"):
+                    if not isinstance(data, dict) or str(data.get("id") or "") != str(pid):
                         gf_fail += 1
                         continue
-                    pref_loc = data.get("preferredLocation") or {}
-                    pref_loc_id = pref_loc.get("id") if isinstance(pref_loc, dict) else None
                     loc = data.get("location") or {}
                     loc_id_val = loc.get("id") if isinstance(loc, dict) else None
                     created_val = (
@@ -922,18 +947,14 @@ def _sync_all_locked(client, conn):
                         loc_id_val,
                         (data.get("lastModified") or "")[:10],
                         json.dumps(data),
-                        pref_loc_id,
                     )
                     with conn:
-                        conn.execute(
-                            "INSERT OR REPLACE INTO patients VALUES (?,?,?,?,?,?,?,?)",
-                            row,
-                        )
-                    gf_ok += 1
+                        added = write_missing(row, data)
+                    gf_ok += added
                     time.sleep(0.1)
-                except Exception as _gf_err:
+                except Exception:
                     gf_fail += 1
-                    logger.warning(f"Patient gap-fill: failed to fetch {pid}: {_gf_err}")
+                    logger.warning("Patient gap-fill: one requested record could not be completed")
 
             logger.info(f"Patient gap-fill complete: {gf_ok} fetched, {gf_fail} failed")
             stats["patient_gap_fill"] = {"filled": gf_ok, "failed": gf_fail, "total_missing": len(missing_ids)}
