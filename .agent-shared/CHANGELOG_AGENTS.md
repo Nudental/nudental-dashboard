@@ -58,3 +58,5 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 - 2026-12-06T01:56Z | Codex | codex/qa-operational-dates-and-data | Prepared the Eastern EOD/Huddle dates, scoped workflow counts, source timestamps, local notification deduplication and collections status candidate. Verification and outstanding hosted QA checks are recorded in [Operational dashboard QA](../phase5-reconciliation/OPERATIONAL-DASHBOARD-QA.md).
 
 - 2026-12-06T02:31Z | Codex | codex/qa-huddle-source-coverage | Prepared the read-only Morning Huddle source-coverage candidate and synthetic scan tests. See [Morning Huddle source coverage](../phase5-reconciliation/HUDDLE-PREFILL-COVERAGE.md).
+
+- 2026-12-06T02:39Z | Codex | codex/qa-sync-gapfill-lifecycle | Verified and corrected an early SQLite close and patient cache insert compatibility with offline synthetic instances. See [incremental sync connection and missing-reference repair](../phase5-reconciliation/SYNC-GAP-FILL-QA.md).
