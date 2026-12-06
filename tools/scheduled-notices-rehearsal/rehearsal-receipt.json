@@ -1,10 +1,10 @@
 {
-  "tested_at": "2026-12-06T02:44:57Z",
+  "tested_at": "2026-12-06T02:59:37Z",
   "unit": "disposable loopback cluster and receiver",
   "node": "26.13.1",
   "postgres": "17.6",
-  "tests_passed": 12,
-  "test_groups": 11,
+  "tests_passed": 13,
+  "test_groups": 12,
   "failures": 0,
   "skips": 0,
   "verified_original_job_sql": 3,
@@ -31,9 +31,10 @@
     "database.sql": "eb133a614ac02c50f55c079e90c5080278f9253466e8d7a3da992b3a257e2473",
     "dispatch-credential.sql": "420dcae931bdc52e968d332e7e09eee17f79cc7e11fea4972b9b6237910ac161",
     "package-lock.json": "5d49b97b0b9224d4295eb41a35046ceca809103cf0bdffbc3e268a967ca941af",
-    "package.json": "b6d7d7f9bcaba6e0ee686fd2da152a201519ad44152dfc2faa70fb7f17d0fed0",
+    "package.json": "5931d1ff8b9cc59be335c2d5f069afed1569bf60a52147e96ea07b2dea7f8f38",
     "receipts.mjs": "2bee8fba8c41f291108235697a5ac694b88365daa9545f02ec10215c79a5d0fa",
-    "receiver-entries.mjs": "572fbb87775d3234e86a098b83e3e4637f369fb0eebe123145c0d70e205d7246"
+    "receiver-entries.mjs": "52daf83951533f850f59877e50d89e8830ee318b8017b4c8eefc8921ba1c5095",
+    "receiver-entries.test.mjs": "327f9a4480d8a7f86a1d5e8806cdd909156bbb756607463eaccf026ecd8eb808"
   },
   "hash_basis": "git blob bytes (UTF-8 with LF)",
   "normal_schedule_occurrences": 4,
@@ -44,5 +45,9 @@
   "receipt_signing": "independent ephemeral Ed25519 per job",
   "fabricated_or_replayed_receipts_cleared_queue": false,
   "unplanned_or_cancelled_event_receipts": 0,
-  "persistent_business_delivery_tested": false
+  "persistent_business_delivery_tested": false,
+  "approved_complete_source_sets": 2,
+  "tested_mixed_pairs_rejected": 2,
+  "tested_individual_modified_sources_rejected": 3,
+  "installed_receiver_source_parity": false
 }

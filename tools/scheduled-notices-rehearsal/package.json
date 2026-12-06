@@ -2,7 +2,7 @@
   "name": "scheduled-notices-local-rehearsal",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test --test-concurrency=1 rehearsal.test.mjs" },
+  "scripts": { "test": "node --test --test-concurrency=1 receiver-entries.test.mjs rehearsal.test.mjs" },
   "engines": { "node": ">=22.13.0" },
   "dependencies": {
     "cron-parser": "5.4.0",
