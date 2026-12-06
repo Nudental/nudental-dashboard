@@ -1,3 +1,4 @@
+import { businessDate } from '../../../utils/businessDate';
 import React, { useState, useEffect, useCallback } from 'react';
 import Icon from '../../../components/AppIcon';
 import {
@@ -521,7 +522,7 @@ const DentrixDailyCloseoutTab = ({ selectedOfficeId: propOfficeId, selectedDate:
 
   // Internal office/date state — initialized from props, independently controllable
   const [localOfficeId, setLocalOfficeId] = useState(propOfficeId || '');
-  const [localDate, setLocalDate] = useState(propDate || new Date()?.toISOString()?.split('T')?.[0]);
+  const [localDate, setLocalDate] = useState(propDate || businessDate());
 
   // Sync from props when they change (e.g. user changes date in Office Submission tab)
   useEffect(() => {

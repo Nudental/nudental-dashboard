@@ -1,3 +1,4 @@
+import { businessDate } from '../../../utils/businessDate';
 import { dashboardFetch as fetch } from '../../../lib/dashboardFetch';
 import { DASHBOARD_API_ORIGIN } from '../../../config/dashboardEnvironment';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -1128,10 +1129,8 @@ const WorkflowSummarySection = ({ workflowSummary }) => {
 const UnscheduledTreatmentTab = ({ selectedOfficeId: propOfficeId, selectedDate: propDate }) => {
   const { offices = [], canSwitchOffice, selectedOfficeId: ctxOfficeId } = useOffice();
 
-  const getTodayStr = () => new Date()?.toISOString()?.split('T')?.[0];
-
   const [localOfficeId, setLocalOfficeId] = useState(propOfficeId || ctxOfficeId || '');
-  const [localDate, setLocalDate] = useState(propDate || getTodayStr());
+  const [localDate, setLocalDate] = useState(propDate || businessDate());
   const [lookbackDays, setLookbackDays] = useState(90);
   const [search, setSearch] = useState('');
   const [minValue, setMinValue] = useState('');
