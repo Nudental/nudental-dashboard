@@ -1,0 +1,27 @@
+{
+  "result": "PASS",
+  "db": "17.6",
+  "method": "Ephemeral local loopback PostgreSQL, de-identified QA office fixture identities, synthetic future data only.",
+  "groups": 19,
+  "cases": [
+    "three independently mapped NJ offices with a validated reference, genuine zero counts, no implicit financial amount",
+    "only individually attested office-day metric visible; source change invalidates the attestation",
+    "missing identifier withheld by both actual RPCs",
+    "empty canonical name withheld by both actual RPCs",
+    "reversed QA legacy fields withheld by both actual RPCs",
+    "wrong named office withheld by both actual RPCs",
+    "wrong UUID withheld by both actual RPCs",
+    "conflicting raw alias withheld by both actual RPCs",
+    "pending validation withheld by both actual RPCs",
+    "partial parser withheld by both actual RPCs",
+    "duplicate marker withheld by both actual RPCs",
+    "placeholder timestamp present withheld by both actual RPCs",
+    "missing receipt stamp withheld by both actual RPCs",
+    "source label from archive withheld by both actual RPCs",
+    "all three observed cross-office collisions suppressed for both offices on both RPCs",
+    "an ambiguous second row suppresses even an individual validated row",
+    "Staten Island and stale previous-day references unavailable",
+    "denied identity still denied by both RPCs",
+    "inverse restores both exact function body fingerprints"
+  ]
+}

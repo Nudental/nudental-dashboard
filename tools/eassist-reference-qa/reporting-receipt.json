@@ -1,0 +1,51 @@
+{
+  "result": "PASS",
+  "method": "Patched QA gateway behind existing in-process identity middleware and synthetic bearer fixture; true report handler. React markup rendered with synthetic data. Production, hosted QA and providers untouched.",
+  "apiGroups": 24,
+  "apiCases": [
+    "ny verified NJ 0",
+    "ny verified NJ 1",
+    "ny verified NJ 2",
+    "ny Staten Island has no reference lookup",
+    "owner verified NJ 0",
+    "owner verified NJ 1",
+    "owner verified NJ 2",
+    "owner Staten Island has no reference lookup",
+    "unavailable restricts only the reference",
+    "malformed restricts only the reference",
+    "wrong_email_office restricts only the reference",
+    "duplicate restricts only the reference",
+    "outside_period restricts only the reference",
+    "missing_email restricts only the reference",
+    "unattested restricts only the reference",
+    "source_date_only restricts only the reference",
+    "reference authorization 401 still denies entire request",
+    "reference authorization 403 still denies entire request",
+    "nebraska gains no new Finance privilege",
+    "maia gains no new Finance privilege",
+    "regional-role-only gains no new Finance privilege",
+    "genuine reference zero remains comparable",
+    "only an attested measure is returned",
+    "freshness retains independent date and requested end"
+  ],
+  "renderCases": [
+    "Barnegat independently labels direct activity, older reference date and requested end",
+    "Brick independently labels direct activity, older reference date and requested end",
+    "Eatontown independently labels direct activity, older reference date and requested end",
+    "unknown-basis numeric fallback suppressed",
+    "Staten Island excluded even with supplied synthetic reference",
+    "unmapped office never classified as NJ",
+    "malformed row preserves direct reporting and hides unsupported comparison",
+    "duplicate preserves direct reporting and hides unsupported comparison",
+    "wrong authoritative amount preserves direct reporting and hides unsupported comparison",
+    "unsupported difference preserves direct reporting and hides unsupported comparison"
+  ],
+  "hashes": {
+    "candidate.sql": "21db8b102c941f2ed25a44b7ee4385fa1e3d4bd062e92bee0200d571258b4f0f",
+    "inverse.sql": "57c7fd59c773c36aef81c5a67bfd667ca7abc269aed65f7282803dd0da82b941",
+    "reporting.patch": "c35bdfaf7c12b79e052c7465a65e4ace7030a9b77f44b2af14490b9ca739cbe1",
+    "test-database.mjs": "bf1823581464c2c481030b0af3d68d61d897295b47acf3d0d2b151f76f0b1035",
+    "test-reporting.py": "969c350110ad3450b0b87fab6c6ffe07f01d08c63c5d5bda822095c41879ea0c",
+    "test-render.cjs": "02f7af774395e5e563af95d70f6bb6b1d0cbd3afaa86519e7e8ba58caae333fe"
+  }
+}

@@ -12926,8 +12926,16 @@ def eassist_ingest_status(request: Request, locationId: Optional[str] = Query(No
     import requests
     from api_expense_read_policy import expense_filter_literal
     actor = request.state.dashboard_actor
+    expected = ("Barnegat", "Brick", "Eatontown")
+    if officeId and (officeId not in OFFICE_TO_LOCATION or (locationId and locationId != OFFICE_TO_LOCATION[officeId])):
+        raise HTTPException(status_code=400, detail="Unverified office selection")
     selected_location = locationId or OFFICE_TO_LOCATION.get(officeId)
     selected_office = LOCATION_NAMES.get(selected_location) if selected_location else None
+    if selected_location and selected_office not in expected:
+        if selected_office == "Staten Island":
+            return {"coverage":{"status":"not_applicable","expectedOffices":[],"missingCount":None,"missingReports":[]},
+                    "latestRuns":[],"staging":{},"latestReportByOffice":{},"_source":"eassist_email_report"}
+        raise HTTPException(status_code=400,detail="Unverified office selection")
     office_filter = ("&office_canonical=eq." + expense_filter_literal(selected_office)) if selected_office else ""
     from datetime import date as _date, timedelta as _td
 
@@ -12994,7 +13002,9 @@ def eassist_ingest_status(request: Request, locationId: Optional[str] = Query(No
         headers=hdrs,
         timeout=10,
     )
-    missing_rows = miss_resp.json() if miss_resp.status_code in (200, 206) else []
+    if miss_resp.status_code not in (200,206) or not isinstance(miss_resp.json(),list):
+        raise HTTPException(status_code=502,detail="Report intake coverage unavailable")
+    missing_rows = [row for row in miss_resp.json() if row.get("office_canonical") in expected and (not selected_office or row.get("office_canonical")==selected_office)]
 
     # Latest reports (recent 100) and compute per office latest
     recent_resp = requests.get(
@@ -13002,11 +13012,13 @@ def eassist_ingest_status(request: Request, locationId: Optional[str] = Query(No
         headers=hdrs,
         timeout=15,
     )
-    recent = recent_resp.json() if recent_resp.status_code in (200, 206) else []
+    if recent_resp.status_code not in (200,206) or not isinstance(recent_resp.json(),list):
+        raise HTTPException(status_code=502,detail="Report intake coverage unavailable")
+    recent = recent_resp.json()
     latest_by_office = {}
     for r in recent:
         o = r.get("office_canonical")
-        if not o or o in latest_by_office:
+        if o not in expected or (selected_office and o != selected_office) or o in latest_by_office:
             continue
         latest_by_office[o] = r
 
@@ -13016,7 +13028,7 @@ def eassist_ingest_status(request: Request, locationId: Optional[str] = Query(No
             "lastBusinessDay": target.isoformat(),
             "missingReports": missing_rows,
             "missingCount": len(missing_rows),
-            "expectedOffices": [selected_office] if selected_office else ["Barnegat", "Brick", "Eatontown"],
+            "expectedOffices": [selected_office] if selected_office else list(expected),
         },
         "staging": {
             "stagedCount": stg_total,

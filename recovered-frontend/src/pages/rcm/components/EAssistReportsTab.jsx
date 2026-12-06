@@ -249,6 +249,7 @@ const IngestStatusPanel = ({ status, loading, error }) => {
   }
 
   if (!status) return null;
+  if (status.coverage?.status === 'not_applicable') return <p>Staten Island has no eAssist morning email reference.</p>;
 
   const coverage = status?.coverage || {};
   const staging = status?.staging || {};
@@ -257,7 +258,7 @@ const IngestStatusPanel = ({ status, loading, error }) => {
   const latestRun = latestRuns?.[0];
 
   const missingReports = (coverage?.missingReports || [])?.filter(
-    (r) => (r?.office || '')?.toLowerCase() !== 'staten island'
+    (r) => (r?.office_canonical || r?.office || '')?.toLowerCase() !== 'staten island'
   );
 
   return (
@@ -265,7 +266,7 @@ const IngestStatusPanel = ({ status, loading, error }) => {
       <div className="flex items-center gap-2 mb-4">
         <Icon name="Activity" size={16} className="text-primary" />
         <h3 className="text-sm font-semibold text-foreground">Ingestion Status</h3>
-        <span className="ml-auto text-xs text-muted-foreground">Source: eAssist email report pipeline</span>
+        <span className="ml-auto text-xs text-muted-foreground">Intake records can include missing placeholders. Dentrix Ascend supplies the authoritative daily figures.</span>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
         <div className="bg-muted/40 rounded-lg p-3">
@@ -308,7 +309,7 @@ const IngestStatusPanel = ({ status, loading, error }) => {
       {/* Latest report by office */}
       {Object.keys(latestByOffice)?.length > 0 && (
         <div className="mb-4">
-          <div className="text-xs font-medium text-muted-foreground mb-2">Latest Report by Office</div>
+          <div className="text-xs font-medium text-muted-foreground mb-2">Latest intake record by office</div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {(coverage?.expectedOffices || EASSIST_OFFICES)?.map((office) => {
               const info = latestByOffice?.[office] || latestByOffice?.[office?.toLowerCase()];
@@ -318,12 +319,12 @@ const IngestStatusPanel = ({ status, loading, error }) => {
                 <div key={office} className={`rounded-lg border px-3 py-2 text-xs ${isMissing ? 'border-amber-200 bg-amber-50' : isConflict ? 'border-orange-200 bg-orange-50' : 'border-green-200 bg-green-50'}`}>
                   <div className="font-semibold text-foreground mb-0.5">{office}</div>
                   {isMissing ? (
-                    <span className="text-amber-700">Missing — report not received/parsed</span>
+                    <span className="text-amber-700">No parsed report is recorded in this intake result</span>
                   ) : isConflict ? (
                     <span className="text-orange-700">Conflict — needs review</span>
                   ) : (
                     <>
-                      <span className="text-green-700">{fmtDate(info?.report_date || info?.reportDate)}</span>
+                      <span className="text-green-700">{fmtDate(info?.report_date || info?.reportDate)} · {info?.parser_status || 'unverified'} intake status</span>
                       {info?.confidence != null && (
                         <span className="ml-2 text-muted-foreground">Confidence: {fmtConfidence(info?.confidence)}</span>
                       )}
@@ -339,7 +340,7 @@ const IngestStatusPanel = ({ status, loading, error }) => {
       {missingReports?.length > 0 && (
         <div className="mb-4">
           <div className="text-xs font-medium text-amber-700 mb-1 flex items-center gap-1">
-            <Icon name="AlertTriangle" size={12} /> Missing Reports (report email not received/parsed yet)
+            <Icon name="AlertTriangle" size={12} /> Office-days with a missing intake record
           </div>
           <div className="flex flex-wrap gap-2">
             {missingReports?.map((r, i) => (
@@ -469,8 +470,8 @@ const EAssistReportsTab = ({ officeId, dateRange, refreshKey }) => {
   const successCount = summary?.success_count ?? rows?.filter(r => (r?.parse_status || '')?.toLowerCase() === 'success')?.length;
   const partialCount = summary?.partial_count ?? rows?.filter(r => (r?.parse_status || '')?.toLowerCase() === 'partial')?.length;
   const missingCount = summary?.missing_count ?? rows?.filter(r => (r?.parse_status || '')?.toLowerCase() === 'missing')?.length;
-  const stagedCount = ingestStatus?.staging?.stagedCount ?? 0;
-  const conflictCount = ingestStatus?.staging?.conflictCount ?? 0;
+  const stagedCount = ingestStatus?.staging?.stagedCount ?? '—';
+  const conflictCount = ingestStatus?.staging?.conflictCount ?? '—';
   const avgConfidence = (() => {
     if (summary?.avg_confidence != null) return fmtConfidence(summary?.avg_confidence);
     const vals = rows?.map(r => safeNum(r?.parser_confidence ?? r?.parserConfidence))?.filter(v => v !== null);
@@ -664,7 +665,7 @@ const EAssistReportsTab = ({ officeId, dateRange, refreshKey }) => {
             <SummaryCard label="Missing" value={missingCount ?? '—'} icon="XCircle" color="text-slate-500" sub="Not received/parsed" />
             <SummaryCard label="Staged / Review" value={stagedCount} icon="Clock" color={stagedCount > 0 ? 'text-amber-600' : 'text-foreground'} sub={undefined} />
             <SummaryCard label="Conflicts" value={conflictCount} icon="AlertTriangle" color={conflictCount > 0 ? 'text-red-600' : 'text-foreground'} sub={undefined} />
-            <SummaryCard label="Latest Report" value={latestReportDate} icon="Calendar" sub={undefined} />
+            <SummaryCard label="Latest intake record" value={latestReportDate} icon="Calendar" sub={undefined} />
             <SummaryCard label="Avg Confidence" value={avgConfidence} icon="Gauge" sub={undefined} />
           </div>
 
