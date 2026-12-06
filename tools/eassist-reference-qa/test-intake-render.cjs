@@ -13,4 +13,7 @@ html=render(snapshot);
 assert.ok(html.includes('Latest intake record by office')&&html.includes('No parsed report is recorded')&&html.includes('Dentrix Ascend supplies the authoritative'));cases.push('placeholder cannot appear as latest received or validated reference');
 snapshot.latestReportByOffice.Brick.parser_status='partial';
 html=render(snapshot);assert.ok(html.includes('partial intake status'));cases.push('partial ingest remains labeled as intake');
+html=render({coverage:{expectedOffices:['Brick','Eatontown'],missingReports:[{office_canonical:'Eatontown',report_date:'2181-03-03'}],disputedReports:[{office_canonical:'Brick',report_date:'2181-03-03',status:'disputed'}]},latestReportByOffice:{}});
+assert.ok(html.includes('disputed receipt (withheld pending review)')&&html.includes('Brick — 2181-03-03')&&html.includes('Eatontown — 2181-03-03'));
+assert.ok(html.indexOf('Brick — 2181-03-03')>html.indexOf('disputed receipt'),'Brick listed only under disputed');cases.push('disputed office-day shown separately from missing');
 console.log(JSON.stringify(cases));

@@ -12933,7 +12933,7 @@ def eassist_ingest_status(request: Request, locationId: Optional[str] = Query(No
     selected_office = LOCATION_NAMES.get(selected_location) if selected_location else None
     if selected_location and selected_office not in expected:
         if selected_office == "Staten Island":
-            return {"coverage":{"status":"not_applicable","expectedOffices":[],"missingCount":None,"missingReports":[]},
+            return {"coverage":{"status":"not_applicable","expectedOffices":[],"missingCount":None,"missingReports":[],"disputedCount":None,"disputedReports":[]},
                     "latestRuns":[],"staging":{},"latestReportByOffice":{},"_source":"eassist_email_report"}
         raise HTTPException(status_code=400,detail="Unverified office selection")
     office_filter = ("&office_canonical=eq." + expense_filter_literal(selected_office)) if selected_office else ""
@@ -13006,6 +13006,24 @@ def eassist_ingest_status(request: Request, locationId: Optional[str] = Query(No
         raise HTTPException(status_code=502,detail="Report intake coverage unavailable")
     missing_rows = [row for row in miss_resp.json() if row.get("office_canonical") in expected and (not selected_office or row.get("office_canonical")==selected_office)]
 
+    # Disputed receipts (identity-conflict ledger in staging): an email whose
+    # office identifiers disagree is withheld, and its office-days are never
+    # reported as missing, even if an older placeholder exists.
+    disp_resp = requests.get(
+        f"{sb_url}/rest/v1/eassist_daily_reports_staging?report_date=eq.{target.isoformat()}&staging_reason=eq.office_identity_conflict&validation_status=neq.rejected&select=office_canonical,report_date,validation_status{office_filter}",
+        headers=hdrs,
+        timeout=10,
+    )
+    if disp_resp.status_code not in (200,206) or not isinstance(disp_resp.json(),list):
+        raise HTTPException(status_code=502,detail="Report intake coverage unavailable")
+    disputed_rows = []
+    for row in disp_resp.json():
+        office = row.get("office_canonical")
+        if office in expected and (not selected_office or office == selected_office) and office not in {r["office_canonical"] for r in disputed_rows}:
+            disputed_rows.append({"office_canonical": office, "report_date": row.get("report_date"), "status": "disputed"})
+    disputed_offices = {r["office_canonical"] for r in disputed_rows}
+    missing_rows = [row for row in missing_rows if row.get("office_canonical") not in disputed_offices]
+
     # Latest reports (recent 100) and compute per office latest
     recent_resp = requests.get(
         f"{sb_url}/rest/v1/eassist_daily_reports?select=office_canonical,report_date,parser_status,parser_confidence,email_received_at&order=report_date.desc&limit=100{office_filter}",
@@ -13028,6 +13046,8 @@ def eassist_ingest_status(request: Request, locationId: Optional[str] = Query(No
             "lastBusinessDay": target.isoformat(),
             "missingReports": missing_rows,
             "missingCount": len(missing_rows),
+            "disputedReports": disputed_rows,
+            "disputedCount": len(disputed_rows),
             "expectedOffices": [selected_office] if selected_office else list(expected),
         },
         "staging": {
