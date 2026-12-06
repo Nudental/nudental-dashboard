@@ -187,6 +187,36 @@ for (const view of ['office-texts', 'internal-campaigns']) {
     assert.equal(r.frame.searchParams.get('office'), 'brick', 'inactive explicit office excluded; wildcard flag adds nothing'); assert.deepEqual(r.chooser, []);
   });
 
+  test(`${view}: office managers choose only primary + explicit (all_offices false) offices; wildcard/indeterminate rows add nothing`, async () => {
+    const EATONTOWN = '220372a5-afae-49c9-8a0c-f4c0717ff352';
+    const om = (rows, profile = P.manager) => render(view, { profile, db: makeDb({ assignments: { 'u-om': rows } }) });
+    // Positive: primary plus one explicit row.
+    let r = await om([{ office_id: BARNEGAT, all_offices: false }]);
+    assert.deepEqual(r.chooser.sort(), ['barnegat', 'brick']);
+    // Positive: no primary, two explicit rows.
+    r = await om([{ office_id: BARNEGAT, all_offices: false }, { office_id: EATONTOWN, all_offices: false }], { ...P.manager, office_id: null });
+    assert.deepEqual(r.chooser.sort(), ['barnegat', 'eatontown']);
+    assert.equal(r.frame.searchParams.get('access'), 'assigned-read');
+    // Negative: a wildcard row's office_id is not an assignment for a manager.
+    r = await om([{ office_id: BARNEGAT, all_offices: true }]);
+    assert.equal(r.frame.searchParams.get('office'), 'brick'); assert.deepEqual(r.chooser, []);
+    // Negative: indeterminate all_offices (null, missing, non-boolean) is ignored.
+    for (const row of [{ office_id: BARNEGAT, all_offices: null }, { office_id: BARNEGAT }, { office_id: BARNEGAT, all_offices: 'false' }, { office_id: BARNEGAT, all_offices: 0 }]) {
+      r = await om([row]);
+      assert.equal(r.frame.searchParams.get('office'), 'brick', JSON.stringify(row)); assert.deepEqual(r.chooser, [], JSON.stringify(row));
+    }
+    // Negative: no primary and only wildcard/indeterminate rows - denied, no office read.
+    r = await om([{ office_id: BARNEGAT, all_offices: true }, { office_id: EATONTOWN, all_offices: null }], { ...P.manager, office_id: null });
+    assert.equal(r.frame, null); assert.match(r.denied || '', /assigned office/);
+    assert.ok(!r.calls.some((q) => q.table === 'offices'), 'nothing explicit to look up');
+    // Mixed: only the explicit row joins the primary.
+    r = await om([{ office_id: BARNEGAT, all_offices: true }, { office_id: EATONTOWN, all_offices: false }]);
+    assert.deepEqual(r.chooser.sort(), ['brick', 'eatontown']);
+    // Other roles unchanged: staff keep their existing row handling.
+    r = await render(view, { profile: P.general, db: makeDb({ assignments: { 'u-gen': [{ office_id: BARNEGAT, all_offices: true }] } }) });
+    assert.deepEqual(r.chooser.sort(), ['barnegat', 'brick'], 'staff behaviour preserved');
+  });
+
   test(`${view}: no assigned office, only inactive/unknown offices, or a failed read - denied with no frame`, async () => {
     const none = { ...P.front, office_id: null };
     let r = await render(view, { profile: none });
