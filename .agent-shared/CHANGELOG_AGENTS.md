@@ -210,3 +210,5 @@ The archived release bundle matched its required SHA-256. Running the previously
 - 2026-12-06 04:23 UTC | Codex | codex/qa-expense-trend-source-amounts (based on PR #36) | Preserve signed Operations trend adjustments and verify office, period and source for expense KPI denominators. Synthetic tests cover partial coverage, zeros, unsupported scopes and the original miscalculations.
 
 - 2026-12-06 UTC | Codex | codex/qa-dashboard-integration-review | Combined the reviewed dashboard sources with the current recovery handoff. The three synthetic regression harnesses exercise the clinical navigation and named Finance decision. Claude Code leads repairs and Antigravity independently reviews. QA review only.
+
+- 2026-12-06 UTC | Codex | codex/qa-manager-explicit-assignments | Office managers retain their primary office and explicit secondary assignments in the API. Covered single-office, multi-office, no-assignment and ordinary practice-wide role controls with synthetic users. Prepared for QA review.
