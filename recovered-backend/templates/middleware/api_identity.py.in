@@ -105,6 +105,11 @@ class UserResolver:
         for row in assignments:
             if not isinstance(row, dict):
                 raise AccessFailure(503)
+            if profile['role'] == 'office_manager':
+                # The primary office and individually assigned offices govern this role.
+                if row.get('all_offices') is False and row.get('office_id'):
+                    offices.add(uuid_value(row['office_id']))
+                continue
             if row.get('office_id'):
                 offices.add(uuid_value(row['office_id']))
             all_offices |= row.get('all_offices') is True
