@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import Icon from '../../components/AppIcon';
-import useRolePermissions from '../../hooks/useRolePermissions';
-import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 
 import { fetchDataHealthSummary, fetchSyncLogs } from '../../services/ascendSyncService';
 import { fetchImportAuditLog, fetchImportSummary, DENTRIX_OFFICES, DENTRIX_ENDPOINTS } from '../../services/dentrixIngestionService';
@@ -514,9 +513,8 @@ function RealtimeAlertsFeed({ alerts }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-export default function AdminSystemDashboard() {
+function AdminSystemDashboardContent() {
   const { userProfile } = useAuth();
-  const { hasPermission, loading: permLoading } = useRolePermissions();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState(null);
@@ -535,11 +533,6 @@ export default function AdminSystemDashboard() {
 
   const isAdmin = ['super_admin', 'admin']?.includes(userProfile?.role);
   const intervalRef = useRef(null);
-
-  // Page-level guard: require admin.system.view or admin/super_admin role
-  if (!permLoading && userProfile && !isAdmin && !hasPermission('admin.system.view')) {
-    return <AccessDenied message="System Dashboard is restricted to administrators." />;
-  }
 
   // ── Load all data ──────────────────────────────────────────────────────────
 
@@ -759,5 +752,17 @@ export default function AdminSystemDashboard() {
         </div>
       )}
     </div>
+  );
+}
+
+// Effective rule unchanged: the page body has always rendered only for
+// super_admin/admin (a non-admin holding admin.system.view saw "Admin access
+// required"), so the gate allows exactly those roles and nothing wider.
+export default function AdminSystemDashboard() {
+  return (
+    <PageAccessGate label="System Dashboard" deniedMessage="System Dashboard is restricted to administrators."
+      allow={(profile) => ['super_admin', 'admin'].includes(profile?.role)}>
+      <AdminSystemDashboardContent />
+    </PageAccessGate>
   );
 }
