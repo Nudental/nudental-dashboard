@@ -1,4 +1,5 @@
 import {canReadRawRegisters} from './ownerRegister';
+import { communicationsAccess } from './communicationsAccess';
 /**
  * NuDashboard Navigation Configuration
  * Data-driven grouped nav structure for the left sidebar.
@@ -539,11 +540,9 @@ export const ROUTE_TO_NAV = NAV_GROUPS?.reduce((acc, group) => {
  */
 export function isNavItemVisible(item, userProfile, hasPermission) {
   if (item?.id === "transaction-audit") return canReadRawRegisters(userProfile);
-  // Preserve the already-published private communications access exactly.
-  if (['office-texts', 'internal-campaigns'].includes(item?.id)) {
-    return userProfile?.role === 'super_admin' || (userProfile?.role === 'regional_manager' &&
-      userProfile?.id === '2954e9e7-9b8a-4ed3-a624-71f91c36d2c3' && userProfile?.email?.toLowerCase() === 'ny@thenudental.com');
-  }
+  // Super Admin and Ny keep full access; active, approved staff and office
+  // managers get read-only views of their assigned office (communicationsAccess).
+  if (['office-texts', 'internal-campaigns'].includes(item?.id)) return communicationsAccess(userProfile) !== null;
   if (item?.id === 'patient-follow-up') {
     return hasPermission('workflow.patient_followup.view') || ['super_admin', 'office_manager'].includes(userProfile?.role) ||
       ['Front Desk', 'Office Manager', 'Patient Care Coordinator', 'Patient Care Coordinator (Front Desk)'].includes(userProfile?.job_title);
