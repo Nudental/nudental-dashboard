@@ -33,3 +33,5 @@ An email whose office identifiers disagree is a disputed receipt, not a missing 
   2. Before inserting a missing placeholder for an office-day, skip it if an unresolved identity conflict exists for that office-day.
 - **Resolution:** the data owner sets `validation_status` to `rejected` (releases the day to normal handling) or to a resolved value with `validated_by`/`validated_at`. Re-ingesting a resolved email is a separate, explicit operator run.
 - QA's staging table currently has a `public` ALL policy. Restrict its writes to the producer role and its reads to the owner before relying on the ledger. That's a separate decision, and this candidate doesn't change it.
+
+The protected-source implementation, fourteen batch checks, service-role SQL tests and rollback are in [the producer rehearsal](PRODUCER-REHEARSAL.md).

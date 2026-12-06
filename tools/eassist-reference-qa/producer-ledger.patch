@@ -1,0 +1,118 @@
+--- a/scripts/eassist_ingest_daily.py
++++ b/scripts/eassist_ingest_daily.py
+@@ -575,0 +576,47 @@
++class EassistConflictStoreError(RuntimeError):
++    pass
++
++
++def checked_eassist_rpc(name, payload):
++    import requests
++    try:
++        response = requests.post(sb_url("rpc/" + name), headers=sb_headers(), json=payload, timeout=15)
++        if response.status_code != 200:
++            raise EassistConflictStoreError("eAssist conflict store unavailable")
++        return response.json()
++    except (requests.RequestException, ValueError) as exc:
++        raise EassistConflictStoreError("eAssist conflict store unavailable") from exc
++
++
++def eassist_missing_state(office, day, placeholder=None):
++    state = checked_eassist_rpc("eassist_missing_state", {
++        "p_office": office, "p_day": day.isoformat(), "p_placeholder": placeholder,
++    })
++    if state not in ("disputed", "reported", "missing", "absent", "created", "existing"):
++        raise EassistConflictStoreError("Invalid eAssist missing-state response")
++    return state
++
++
++def record_eassist_dispute(office, body_office, report_dt, msg_id, email_date, body, run_id, dry_run):
++    from email.utils import parsedate_to_datetime
++    practices = tuple(sorted({value for value in (office, body_office) if value in EXPECTED_OFFICES}))
++    if dry_run:
++        return "disputed_preview", practices, report_dt, "office_identity_conflict"
++    try:
++        received = parsedate_to_datetime(email_date)
++        received_at = received.isoformat() if received.tzinfo else None
++    except (ValueError, TypeError, OverflowError):
++        received_at = None
++    fields = dict(parse_structured_report(body)['fields'])
++    fields.pop("_attachments", None)
++    count = checked_eassist_rpc("eassist_record_identity_dispute", {
++        "p_offices": practices, "p_day": report_dt.isoformat(), "p_message": msg_id,
++        "p_received": received_at, "p_report_hash": compute_report_hash(fields),
++        "p_attachment_hash": None, "p_run": str(run_id),
++    })
++    if type(count) is not int or not 0 <= count <= len(practices):
++        raise EassistConflictStoreError("Invalid eAssist conflict receipt")
++    action = "disputed" if count else "disputed_existing"
++    return action, practices, report_dt, "office_identity_conflict"
++
++
+@@ -616,0 +664,3 @@
++    body_office = extract_office_from_body(body)
++    if body_office and body_office != office:
++        return record_eassist_dispute(office, body_office, report_dt, msg_id, email_date, body, run_id, dry_run)
+@@ -636,4 +685,0 @@
+-    body_office = extract_office_from_body(body)
+-    if body_office and body_office != office:
+-        log.warning(f"Subject office ({office}) differs from body office ({body_office}) — using subject")
+-        return "failed", None, report_dt, "Email office identifiers disagree; reference withheld"
+@@ -799 +845 @@
+-    result = sb_insert("eassist_daily_reports", row)
++    result = eassist_missing_state(office, report_date, row) == "created"
+@@ -803,0 +850 @@
++    return result
+@@ -861,0 +909,19 @@
++    def observe_control(call, *args):
++        try:
++            return call(*args)
++        except EassistConflictStoreError:
++            if not dry_run:
++                try:
++                    rows = sb_get("eassist_ingest_log", f"run_id=eq.{run_id}&select=id")
++                    if rows:
++                        sb_update("eassist_ingest_log", rows[0]["id"], {
++                            "status": "partial",
++                            "run_finished_at": datetime.now(tz=__import__("datetime").timezone.utc).isoformat(),
++                        })
++                    _sl_finish(_sync_run_id, status="partial", rows_failed=1,
++                               metadata={"mode": mode, "control_store_unavailable": True})
++                except Exception:
++                    log.error("Unable to persist partial eAssist run status")
++            log.error("eAssist control store unavailable; missing scan stopped")
++            raise
++    disputed_offices = set()
+@@ -878 +944 @@
+-        action, office, report_dt, status = process_email(msg, run_id, dry_run)
++        action, office, report_dt, status = observe_control(process_email, msg, run_id, dry_run)
+@@ -880,0 +947,9 @@
++        if action in ("disputed", "disputed_existing", "disputed_preview"):
++            disputed_offices.update(office)
++            if action == "disputed":
++                stats["conflict"] += 1
++            elif action == "disputed_existing":
++                stats["duplicate"] += 1
++            if report_dt:
++                stats["dates_seen"].add(report_dt)
++            continue
+@@ -909,0 +985,3 @@
++            if observe_control(eassist_missing_state, office, target_date) == "disputed":
++                disputed_offices.add(office)
++                continue
+@@ -916,2 +994,2 @@
+-                    insert_missing_placeholder(office, target_date, run_id, dry_run)
+-                    stats["missing"] += 1
++                    if observe_control(insert_missing_placeholder, office, target_date, run_id, dry_run):
++                        stats['missing'] += 1
+@@ -932,0 +1011,3 @@
++                    if observe_control(eassist_missing_state, office, current) == "disputed":
++                        disputed_offices.add(office)
++                        continue
+@@ -936,2 +1017,2 @@
+-                        insert_missing_placeholder(office, current, run_id, dry_run)
+-                        stats["missing"] += 1
++                        if observe_control(insert_missing_placeholder, office, current, run_id, dry_run):
++                            stats['missing'] += 1
+@@ -953 +1034 @@
+-        "offices_missing": [o for o in EXPECTED_OFFICES if o not in stats["offices_seen"]],
++        "offices_missing": [o for o in EXPECTED_OFFICES if o not in stats["offices_seen"] and o not in disputed_offices],
