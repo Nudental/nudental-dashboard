@@ -32,20 +32,20 @@ function receive(name, context) {
 for (const name of components) {
   for (const officeId of ['qa-office-a', 'qa-office-b']) {
     test(`${name} receives the form office/date through its actual prop contract: ${officeId}`, () => {
-      const actual = receive(name, { form: { officeId, entryDate: '2026-08-15' }, selectedOfficeId: 'stale-context-office', offices: [], getTodayStr: () => '2026-09-15' });
+      const actual = receive(name, { form: { officeId, entryDate: '2026-08-15' }, selectedOfficeId: 'stale-context-office', offices: [], businessDate: () => '2026-09-15' });
       assert.equal(actual.office, officeId);
       assert.equal(actual.date, '2026-08-15');
     });
   }
   test(`${name} receives the assigned office while the form office is initializing`, () => {
-    const actual = receive(name, { form: { officeId: '', entryDate: '2026-09-15' }, selectedOfficeId: 'qa-assigned-office', offices: [], getTodayStr: () => '2026-09-15' });
+    const actual = receive(name, { form: { officeId: '', entryDate: '2026-09-15' }, selectedOfficeId: 'qa-assigned-office', offices: [], businessDate: () => '2026-09-15' });
     assert.equal(actual.office, 'qa-assigned-office');
     assert.equal(actual.date, '2026-09-15');
   });
 }
 test('Legacy Import receives the directory for inherited office-name lookup', () => {
   const offices = [{ id: 'qa-office-a', name: 'QA / Office A' }];
-  const actual = receive('DailyBulkImportTab', { form: { officeId: 'qa-office-a', entryDate: '' }, selectedOfficeId: '', offices, getTodayStr: () => '2026-09-15' });
+  const actual = receive('DailyBulkImportTab', { form: { officeId: 'qa-office-a', entryDate: '' }, selectedOfficeId: '', offices, businessDate: () => '2026-09-15' });
   assert.equal(actual.offices, offices);
   assert.equal(actual.date, '2026-09-15');
 });

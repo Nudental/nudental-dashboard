@@ -14,7 +14,6 @@ import {
   PAYROLL_TYPE_LABELS,
   PAYROLL_TYPE_COLORS,
 } from '../../services/payrollService';
-import useRolePermissions from '../../hooks/useRolePermissions';
 import { AccessDenied } from '../../hooks/useRbacGuard';
 import { getDentrixCollectionWindow } from '../../utils/calendarDateHelpers';
 
@@ -563,15 +562,13 @@ function exportAuditCSV(auditRows, selectedRun) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function PayrollAudit() {
-  const { user, userProfile } = useAuth();
-  const isSuperAdmin = userProfile?.role === 'super_admin';
-  const { hasPermission, loading: permLoading } = useRolePermissions();
+  const { userProfile, loading: authLoading } = useAuth();
+  if (authLoading || !userProfile) return null;
+  if (userProfile.role !== 'super_admin') return <AccessDenied message="Payroll Audit is restricted. Contact your administrator to request access." />;
+  return <PayrollAuditContent key={userProfile.id} />;
+}
 
-  // Page-level guard: require finance.payroll_audit.view or super_admin
-  if (!permLoading && userProfile && !isSuperAdmin && !hasPermission('finance.payroll_audit.view')) {
-    return <AccessDenied message="Payroll Audit is restricted. Contact your administrator to request access." />;
-  }
-
+function PayrollAuditContent() {
   const [selectedYear, setSelectedYear] = useState(new Date()?.getFullYear());
   const [selectedRunId, setSelectedRunId] = useState(null);
   const [selectedOffice, setSelectedOffice] = useState('');
@@ -633,8 +630,8 @@ export default function PayrollAudit() {
   }, [selectedRun?.id, selectedOffice, selectedProviderType]);
 
   useEffect(() => {
-    if (isSuperAdmin) loadDentrixData();
-  }, [loadDentrixData, isSuperAdmin]);
+    loadDentrixData();
+  }, [loadDentrixData]);
 
   // ── Build Audit Rows ───────────────────────────────────────────────────────
   const auditRows = dentrixRows?.map(row => {
@@ -688,9 +685,6 @@ export default function PayrollAudit() {
       }
     }
   };
-
-  // ── RBAC Gate ──────────────────────────────────────────────────────────────
-  if (!isSuperAdmin) return <AccessDenied />;
 
   const payPeriodLabel = selectedRun
     ? formatDateRange(selectedRun?.pay_period_start, selectedRun?.pay_period_end)

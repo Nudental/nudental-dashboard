@@ -182,8 +182,8 @@ const Header = ({ onMobileMenuToggle, mobileMenuOpen, onOpenCommandPalette }) =>
   }, {});
 
   const handleLogout = async () => {
-    await signOut();
-    navigate('/login');
+    const result = await signOut();
+    if (!result?.superseded && !result?.error) navigate('/login');
   };
 
   const toggleUserMenu = () => setUserMenuOpen(!userMenuOpen);

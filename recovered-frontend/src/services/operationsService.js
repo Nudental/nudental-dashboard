@@ -2,6 +2,7 @@ import { dashboardFetch as fetch } from '../lib/dashboardFetch';
 import { DASHBOARD_API_ORIGIN } from '../config/dashboardEnvironment';
 import { supabase } from '../lib/supabase';
 import { ascendApi } from './ascendApi';
+import { financialAmount } from './dentrixNormalizedService';
 import { LOCATION_ID_MAP } from '../constants/offices';
 import { fetchAgingReceivablesLive } from './rcmService';
 
@@ -134,6 +135,11 @@ const safeNum = (v) => {
   return isFinite(n) ? n : null;
 };
 
+function productionAdjustment(report) {
+  if (report?.error || report?.source === 'unavailable') return null;
+  return financialAmount(report?.adjustments ?? report?.totalProductionAdjustments);
+}
+
 const ALL_KNOWN_OFFICE_IDS = Object.keys(LOCATION_ID_MAP);
 
 export const fetchOfficesHeatmap = async ({ startYear, startMonth, endYear, endMonth, officeIds = [] }) => {
@@ -173,9 +179,7 @@ export const fetchOfficesHeatmap = async ({ startYear, startMonth, endYear, endM
 
       let grossProduction = prodData !== null ? safeNum(prodData?.grossProduction) : null;
       let netProduction = prodData !== null ? safeNum(prodData?.netProduction) : null;
-      const adjustments = prodData !== null
-        ? (safeNum(prodData?.adjustments) ?? safeNum(prodData?.totalProductionAdjustments) ?? safeNum(prodData?.writeOffs) ?? null)
-        : null;
+      const adjustments = productionAdjustment(prodData);
       let totalCollections = collData !== null ? safeNum(collData?.totalCollections) : null;
       let newPatients = patientsData !== null ? safeNum(patientsData?.newPatients) : null;
       let activePatients = patientsData !== null
@@ -893,8 +897,7 @@ export const fetchScorecardData = async ({ year, month, officeIds = [] }) => {
         const p = prodResult?.value;
         netProduction = safeNum(p?.netProduction);
         grossProduction = safeNum(p?.grossProduction);
-        // Prefer explicit adjustments field; fall back to totalProductionAdjustments or writeOffs
-        productionAdjustments = safeNum(p?.adjustments) ?? safeNum(p?.totalProductionAdjustments) ?? safeNum(p?.writeOffs) ?? null;
+        productionAdjustments = productionAdjustment(p);
       }
 
       // Collections fields — null on failure or missing field

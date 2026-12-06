@@ -1,3 +1,4 @@
+import {canReadRawRegisters} from '../../config/ownerRegister';
 import React, { useState, useEffect, useMemo } from 'react';
 import Icon from '../../components/AppIcon';
 import { useAuth } from '../../contexts/AuthContext';
@@ -79,6 +80,8 @@ const RcmModule = () => {
   const { hasPermission, loading: permLoading } = useRolePermissions();
 
   const isSuperAdmin = userProfile?.role === 'super_admin';
+  const isOwner = canReadRawRegisters(userProfile);
+  const requestedTab = new URLSearchParams(window.location.search).get('tab');
 
   // Page-level access: super_admin always allowed; otherwise require finance.rcm.view OR any tab permission
   const hasPageAccess = React.useMemo(() => {
@@ -89,11 +92,10 @@ const RcmModule = () => {
 
   // Compute allowed tabs
   const allowedRcmTabs = useMemo(() => {
-    if (isSuperAdmin) return RCM_TABS;
-    return RCM_TABS?.filter(tab => hasPermission(TAB_PERMISSION_MAP?.[tab?.id]));
-  }, [isSuperAdmin, hasPermission, permLoading]);
+    return RCM_TABS.filter(tab => ['refund','adjustment'].includes(tab.id) ? isOwner : isSuperAdmin || hasPermission(TAB_PERMISSION_MAP[tab.id]));
+  }, [isOwner,isSuperAdmin,hasPermission,permLoading]);
 
-  const [activeTab, setActiveTab] = useState('claims');
+  const [activeTab, setActiveTab] = useState(['refund','adjustment'].includes(requestedTab) ? requestedTab : 'claims');
   const [datePreset, setDatePreset] = useState('last_month');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -140,6 +142,9 @@ const RcmModule = () => {
 
   const handleRefresh = () => setRefreshKey(k => k + 1);
 
+  if (userProfile && !authLoading && !permLoading && ['refund','adjustment'].includes(requestedTab) && !isOwner) {
+    return <p role="alert">Financial register access restricted.</p>;
+  }
   if (authLoading || permLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -337,7 +342,7 @@ const RcmModule = () => {
               refreshKey={refreshKey}
             />
           )}
-          {activeTab === 'adjustment' && (isSuperAdmin || hasPermission(TAB_PERMISSION_MAP?.adjustment)) && (
+          {activeTab === 'adjustment' && isOwner && (
             <AdjustmentTab
               dateRange={dateRange}
               officeId={selectedOfficeId}
@@ -362,7 +367,7 @@ const RcmModule = () => {
               offices={offices}
             />
           )}
-          {activeTab === 'refund' && (isSuperAdmin || hasPermission(TAB_PERMISSION_MAP?.refund)) && (
+          {activeTab === 'refund' && isOwner && (
             <CollectionRefundTab
               dateRange={dateRange}
               officeId={selectedOfficeId}

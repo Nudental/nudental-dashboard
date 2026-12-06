@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { offlineQueueService } from './offlineQueueService';
-import { addStoredNotification,  } from './supplyNotificationService';
+import { addStoredNotification, getStoredNotifications } from './supplyNotificationService';
 
 // ─── VAPID-less push: uses browser Notification API + SW showNotification ──────
 // Server-side triggers are handled by Supabase Edge Functions.
@@ -198,22 +198,34 @@ if (typeof window !== 'undefined') {
 
 // ─── Huddle notification helpers ─────────────────────────────────────────────
 
-export async function notifyHuddleSubmitted({ officeName, huddleDate, submittedBy, huddleId }) {
-  const dateLabel = huddleDate
-    ? new Date(huddleDate)?.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-    : 'today';
-  await firePushNotification({
-    title: '📋 Morning Huddle Submitted',
-    body: `${officeName || 'Office'} huddle for ${dateLabel} has been submitted${submittedBy ? ` by ${submittedBy}` : ''}.`,
-    tag: `huddle-submitted-${huddleId || Date.now()}`,
-    deepLink: '/daily-morning-huddle',
-    type: 'huddle_submitted',
-  });
+export async function notifyHuddleSubmitted({ officeName, huddleDate, submittedBy, huddleId, submittedAt, viewerId }) {
+  if (!huddleId || !viewerId || !submittedAt || !Number.isFinite(Date.parse(submittedAt))) return;
+  const tag = `huddle-submitted-${viewerId}-${huddleId}-${new Date(submittedAt).toISOString()}`;
+  const dateLabel = huddleDate || 'today';
+  const deliver = async () => {
+    const stored = getStoredNotifications();
+    if (Array.isArray(stored) && stored.some(notice => notice.tag === tag)) return;
+    await firePushNotification({
+      title: '📋 Morning Huddle Submitted',
+      body: `${officeName || 'Office'} huddle for ${dateLabel} has been submitted${submittedBy ? ` by ${submittedBy}` : ''}.`,
+      tag, deepLink: '/daily-morning-huddle', type: 'huddle_submitted',
+    });
+  };
+  try {
+    if (globalThis.navigator?.locks?.request) {
+      await globalThis.navigator.locks.request(tag, deliver);
+    } else {
+      await deliver();
+    }
+  } catch {
+    // Local notification storage/locking is best-effort after the database transition succeeded.
+    console.warn('Local huddle notification unavailable');
+  }
 }
 
 export async function notifyHuddleUnlocked({ officeName, huddleDate, unlockedBy }) {
   const dateLabel = huddleDate
-    ? new Date(huddleDate)?.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+    ? new Date(huddleDate + 'T12:00:00Z')?.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
     : 'today';
   await firePushNotification({
     title: '🔓 Huddle Unlocked for Editing',
@@ -347,6 +359,8 @@ export function subscribeHuddleNotifications(userProfile, offices = []) {
             huddleDate: rec?.huddle_date,
             submittedBy: rec?.submitted_by_name || '',
             huddleId: rec?.id,
+            submittedAt: rec?.submitted_at,
+            viewerId: userProfile.id,
           });
         }
       }

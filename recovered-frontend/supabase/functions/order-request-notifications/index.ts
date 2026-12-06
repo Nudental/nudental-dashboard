@@ -34,7 +34,7 @@ const FROM_ADDRESS = NUDENTAL_FROM_EMAIL
 // Default: admasu@thenudental.com (the known account owner for this project).
 const RESEND_ACCOUNT_EMAIL = Deno.env.get('RESEND_ACCOUNT_EMAIL') ?? 'admasu@thenudental.com';
 
-const APP_URL = 'https://nudentalr1699.builtwithrocket.new';
+const APP_URL = 'https://nudashboard.com';
 
 // ── Nu Dental Brand Colors (Pantone) ────────────────────────────────────────────────────────────────────────────────────
 // 2905C → #92C9EB  (light sky blue)
@@ -169,7 +169,7 @@ function buildSubjectPrefix(payload: OrderRequestPayload): string {
 
 // ── Clinical Supply branded email (Back Staff / Clinical department) ──────────
 function buildClinicalSupplyEmailHtml(payload: OrderRequestPayload, recipientName: string, isTestModeFallback = false): string {
-  const deepLink    = `${APP_URL}/inventory-dashboard?tab=clinical-supply&subtab=monthly-request`;
+  const deepLink    = `${APP_URL}/inventory-dashboard?tab=monthly-supply&subtab=monthly-request`;
   const urgent      = isUrgent(payload.priority);
   const headerBg    = urgent ? '#b91c1c' : BRAND_PRIMARY;
   const ctaBg       = urgent ? '#dc2626' : BRAND_LIGHT;
@@ -383,7 +383,7 @@ function buildClinicalSupplyEmailHtml(payload: OrderRequestPayload, recipientNam
 //   • CTA: "Review Request →" linking to urgent request tab
 //   • Same Nu Dental branding (logo, 2905C/630C/324C colors, confidential footer)
 function buildClinicalSupplyUrgentEmailHtml(payload: OrderRequestPayload, recipientName: string, isTestModeFallback = false): string {
-  const deepLink    = `${APP_URL}/inventory-dashboard?tab=clinical-supply&subtab=urgent-request`;
+  const deepLink    = `${APP_URL}/inventory-dashboard?tab=monthly-supply&subtab=urgent-request`;
   const headerBg    = '#b91c1c'; // always red for urgent
   const ctaBg       = '#dc2626';
   const ctaText     = '#ffffff';

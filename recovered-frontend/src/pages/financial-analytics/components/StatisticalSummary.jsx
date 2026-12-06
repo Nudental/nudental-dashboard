@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Icon from '../../../components/AppIcon';
 import { ascendApi } from '../../../services/ascendApi';
-import { fetchFinancialReportForOffices } from '../../../services/dentrixNormalizedService';
+import { fetchFinancialReportForOffices, financialAmount } from '../../../services/dentrixNormalizedService';
 import { LOCATION_ID_MAP } from '../../../constants/offices';
 
 /* ─── Formatters ──────────────────────────────────────────────────────────── */
@@ -314,9 +314,11 @@ const StatisticalSummary = ({ selectedOffices = ['all'], dateRange, fetchVersion
 
   // Stable primitive keys — prevents object reference churn
   const officeKey =
-    selectedOffices?.includes('all') || !selectedOffices?.length
+    // Only the explicit all-office state means all; an empty selection stays
+    // empty and the shared report call rejects it (no unscoped request).
+    selectedOffices?.length === 1 && selectedOffices[0] === 'all'
       ? 'all'
-      : [...selectedOffices]?.sort()?.join(',');
+      : [...(selectedOffices || [])].sort().join(',');
   const startDate = dateRange?.start || '';
   const endDate = dateRange?.end || '';
 
@@ -364,16 +366,14 @@ const StatisticalSummary = ({ selectedOffices = ['all'], dateRange, fetchVersion
         const grossProduction =
           prod?.grossProduction ?? prod?.gross_production ?? null;
 
-        // ── Card 2: Production Adjustments (negative) ─────────────────────
-        const rawAdj =
+        // ── Card 2: Production Adjustments (signed, as reported) ───────────
+        // Only adjustment fields; write-offs are separate. Malformed or missing
+        // is unavailable (null); a real 0 stays 0; a positive value is not flipped.
+        const productionAdjustments = financialAmount(
           prod?.productionAdjustments ??
           prod?.production_adjustments ??
           prod?.adjustments ??
-          prod?.totalAdjustments ??
-          null;
-        // Ensure stored as negative number
-        const productionAdjustments =
-          rawAdj !== null ? (rawAdj > 0 ? -rawAdj : rawAdj) : null;
+          prod?.totalAdjustments);
 
         // ── Card 3: Net Production ────────────────────────────────────────
         const netProduction =

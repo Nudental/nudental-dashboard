@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import { beginResetBinding, captureResetBinding, clearMustChangePasswordWithBinding, resetBinding } from '../../lib/sessionBoundPassword';
 import Icon from '../../components/AppIcon';
 import ResetPasswordForm from './components/ResetPasswordForm';
 
@@ -22,7 +23,9 @@ const ResetPassword = () => {
   useEffect(() => {
     // Supabase handles the token from the URL hash automatically via onAuthStateChange
     // We listen for PASSWORD_RECOVERY event to confirm the token is valid
+    beginResetBinding();
     const { data: { subscription } } = supabase?.auth?.onAuthStateChange((event, session) => {
+      captureResetBinding(event, session, isForced);
       if (event === 'PASSWORD_RECOVERY') {
         setTokenState(TokenState?.VALID);
       } else if (event === 'SIGNED_IN' && session) {
@@ -75,9 +78,7 @@ const ResetPassword = () => {
       try {
         const { data: { user } } = await supabase?.auth?.getUser();
         if (user?.id) {
-          await supabase?.from('user_profiles')
-            ?.update({ must_change_password: false })
-            ?.eq('id', user?.id);
+          await clearMustChangePasswordWithBinding(supabase, resetBinding());
         }
       } catch (err) {
         console.error('Failed to clear must_change_password:', err);

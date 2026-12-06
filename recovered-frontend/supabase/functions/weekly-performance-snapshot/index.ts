@@ -208,7 +208,7 @@ serve(async (req) => {
         totalNoShows,
         caseAcceptanceRate,
         daysRemaining,
-        appUrl: "https://nudentalr1699.builtwithrocket.new",
+        appUrl: "https://nudashboard.com",
       });
 
       const resendRes = await fetch("https://api.resend.com/emails", {

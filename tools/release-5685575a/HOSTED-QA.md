@@ -1,0 +1,9 @@
+# Hosted QA for the password-form review
+
+The QA site is `nudashboard-qa.pages.dev`. Its dedicated API gateway is `nudashboard-qa-api.nuholdingllc.com`. QA Auth and the database are bound to the QA project `hvtxjfayenqnwtaisoaw`. Check all three bindings before a rehearsal. The production-format release is reviewed offline. Hosted browsers use a separately built QA twin and disposable identities.
+
+The previous rehearsal published an immutable Pages *preview* on the QA project, kept the canonical site at its existing release, and allowed only that exact preview origin on the QA gateway. Record the gateway member inventory, configuration, CORS list and canonical Pages revision first. The QA-only office manager and regional clinical routes live on the separate QA branch. Keep the production source as the base of the password fix.
+
+An authorized QA fixture runner creates uniquely tagged synthetic users with the required roles and office memberships and obtains independent signed sessions. Its run journal tracks only fixture identifiers. Session material stays in protected temporary storage. Use synthetic authentication transports for credential-mutation tests. For an approved hosted run, scope every readback and cleanup to the specific run.
+
+At teardown restore the prior gateway package, CORS list and configuration, verify the package members and metadata, check canonical site and API health and a signed synthetic read, then retire the preview and its alias. The fixture runner removes tagged reporting rows and grants, disposable users, sessions and refresh tokens and verifies zero remaining in every category. Verify the local session bundle has been removed. The prior run verified 1,090 gateway members, both retired previews returned 404, and all fixture counts returned to zero.

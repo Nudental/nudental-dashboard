@@ -12,6 +12,7 @@ import ProviderCSVImportModal from './components/ProviderCSVImportModal';
 import { useToast } from '../../contexts/ToastContext';
 import useRolePermissions from '../../hooks/useRolePermissions';
 import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 
 
 // ─── PROVIDER FORM MODAL ───────────────────────────────────────────────────
@@ -616,7 +617,7 @@ const checkProviderHasLinkedData = async (providerId) => {
 };
 
 // ─── MAIN PAGE ─────────────────────────────────────────────────────────────
-const StaffManagement = () => {
+const StaffManagementContent = () => {
   const { userProfile, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { success: toastSuccess, error: toastError, warning: toastWarning } = useToast();
@@ -660,10 +661,6 @@ const StaffManagement = () => {
   const isSuperAdmin = userProfile?.role === 'super_admin';
   const isAdmin = userProfile?.role === 'admin' || isSuperAdmin;
 
-  // Page-level guard
-  if (!permLoading && !authLoading && userProfile && !isAdmin && !hasPermission('admin.providers.view')) {
-    return <AccessDenied message="Manage Providers is restricted to administrators." />;
-  }
 
   const breadcrumbItems = [
     { label: 'Dashboard', path: '/executive-overview' },
@@ -1472,5 +1469,16 @@ const StaffManagement = () => {
     </div>
   );
 };
+
+// Effective rule unchanged: the body always ended in an admin/super_admin-only
+// check (a non-admin holding admin.providers.view saw Access Denied), so the
+// gate allows exactly those roles and nothing wider.
+// Same access rule as before, decided before the page body mounts.
+const StaffManagement = () => (
+  <PageAccessGate label="Staff Management" deniedMessage="Manage Providers is restricted to administrators."
+    allow={(profile, hasPermission) => ['super_admin', 'admin'].includes(profile?.role)}>
+    <StaffManagementContent />
+  </PageAccessGate>
+);
 
 export default StaffManagement;

@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import useRolePermissions from '../../hooks/useRolePermissions';
 import { AccessDenied } from '../../hooks/useRbacGuard';
+import PageAccessGate from '../../components/PageAccessGate';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -187,17 +188,13 @@ const SummaryCard = ({ icon, label, value, color, helper }) => (
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-const AuditDashboard = () => {
+const AuditDashboardContent = () => {
   const { userProfile } = useAuth();
   const { hasPermission, loading: permLoading } = useRolePermissions();
   const viewerRole = userProfile?.role || 'staff';
   const isAdminOrAbove = getRoleLevel(viewerRole) >= getRoleLevel('admin');
   const isOfficeManager = viewerRole === 'office_manager';
 
-  // Page-level guard
-  if (!permLoading && userProfile && !isAdminOrAbove && !hasPermission('finance.audit_log.view')) {
-    return <AccessDenied message="Audit Dashboard is restricted to administrators." />;
-  }
 
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -629,5 +626,13 @@ const AuditDashboard = () => {
     </div>
   );
 };
+
+// Same access rule as before, decided before the page body mounts.
+const AuditDashboard = () => (
+  <PageAccessGate label="Audit Dashboard" deniedMessage="Audit Dashboard is restricted to administrators."
+    allow={(profile, hasPermission) => getRoleLevel(profile?.role || 'staff') >= getRoleLevel('admin') || hasPermission('finance.audit_log.view')}>
+    <AuditDashboardContent />
+  </PageAccessGate>
+);
 
 export default AuditDashboard;

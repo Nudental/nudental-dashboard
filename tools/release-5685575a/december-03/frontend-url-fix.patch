@@ -1,0 +1,100 @@
+diff --git a/recovered-frontend/src/pages/audit-reports/index.jsx b/recovered-frontend/src/pages/audit-reports/index.jsx
+index 666ddc7..c458a31 100644
+--- a/recovered-frontend/src/pages/audit-reports/index.jsx
++++ b/recovered-frontend/src/pages/audit-reports/index.jsx
+@@ -293,7 +293,7 @@ const AuditReports = () => {
+             top_actions: stats?.topActions?.map(([a, c]) => `${a}: ${c}`)?.join(', '),
+             recipients: config?.recipients,
+             export_format: config?.exportFormat,
+-            app_url: 'https://nudentalr1699.builtwithrocket.new',
++            app_url: 'https://nudashboard.com',
+           },
+         },
+       });
+diff --git a/recovered-frontend/src/pages/executive-overview/components/ScheduleYearComparisonModal.jsx b/recovered-frontend/src/pages/executive-overview/components/ScheduleYearComparisonModal.jsx
+index e7d2714..822f3c6 100644
+--- a/recovered-frontend/src/pages/executive-overview/components/ScheduleYearComparisonModal.jsx
++++ b/recovered-frontend/src/pages/executive-overview/components/ScheduleYearComparisonModal.jsx
+@@ -363,7 +363,7 @@ const ScheduleYearComparisonModal = ({ isOpen, onClose }) => {
+               frequency: config?.frequency,
+               year_range: config?.yearRange,
+               metrics: config?.selectedMetrics,
+-              app_url: 'https://nudentalr1699.builtwithrocket.new',
++              app_url: 'https://nudashboard.com',
+             },
+           },
+         });
+diff --git a/recovered-frontend/src/services/actionItemsService.js b/recovered-frontend/src/services/actionItemsService.js
+index 7aa5f4a..1572792 100644
+--- a/recovered-frontend/src/services/actionItemsService.js
++++ b/recovered-frontend/src/services/actionItemsService.js
+@@ -319,7 +319,7 @@ export const actionItemsService = {
+           due_date: dueDate,
+           priority,
+           office_name: officeName,
+-          app_url: appUrl || 'https://nudentalr1699.builtwithrocket.new',
++          app_url: appUrl || 'https://nudashboard.com',
+         },
+       });
+       if (error) throw error;
+diff --git a/recovered-frontend/src/services/emailService.js b/recovered-frontend/src/services/emailService.js
+index 988f626..8c439ee 100644
+--- a/recovered-frontend/src/services/emailService.js
++++ b/recovered-frontend/src/services/emailService.js
+@@ -1,7 +1,7 @@
+ import { supabase } from '../lib/supabase';
+ import { dashboardEnvironment } from '../config/dashboardEnvironment';
+ 
+-const APP_URL = 'https://nudentalr1699.builtwithrocket.new';
++const APP_URL = 'https://nudashboard.com';
+ 
+ const ROLE_LABELS = {
+   staff: 'Staff',
+diff --git a/recovered-frontend/src/services/frontDeskInventoryService.js b/recovered-frontend/src/services/frontDeskInventoryService.js
+index 26bce4b..ce7cd3d 100644
+--- a/recovered-frontend/src/services/frontDeskInventoryService.js
++++ b/recovered-frontend/src/services/frontDeskInventoryService.js
+@@ -243,7 +243,7 @@ export const frontDeskInventoryService = {
+ 
+       const supabaseUrl = import.meta.env?.VITE_SUPABASE_URL;
+       const { data: { session } } = await supabase?.auth?.getSession();
+-      const appUrl = 'https://nudentalr1699.builtwithrocket.new';
++      const appUrl = 'https://nudashboard.com';
+ 
+       const subject = isBulk
+         ? `🚨 Front Desk Urgent Request — ${officeLocation} — ${bulkItems?.length} Critical Items`
+diff --git a/recovered-frontend/src/services/orderRequestService.js b/recovered-frontend/src/services/orderRequestService.js
+index e46f1f0..a6a3542 100644
+--- a/recovered-frontend/src/services/orderRequestService.js
++++ b/recovered-frontend/src/services/orderRequestService.js
+@@ -1,7 +1,7 @@
+ import { supabase } from '../lib/supabase';
+ import { notifyOrderSubmitted, notifyOrderStatusChanged } from './pushNotificationService';
+ 
+-const APP_URL = 'https://nudentalr1699.builtwithrocket.new';
++const APP_URL = 'https://nudashboard.com';
+ 
+ // ── Constants ──────────────────────────────────────────────────────────────
+ export const ORDER_REQUEST_TYPES = ['Front Desk', 'Back Staff', 'Dental Supply'];
+diff --git a/recovered-frontend/src/services/rcmEmailService.js b/recovered-frontend/src/services/rcmEmailService.js
+index fe37922..3300151 100644
+--- a/recovered-frontend/src/services/rcmEmailService.js
++++ b/recovered-frontend/src/services/rcmEmailService.js
+@@ -46,7 +46,7 @@ export async function notifyRCMNewMonthlyRequest(batchData, officeName, requestM
+ 
+     if (error || !rcmUsers?.length) return;
+ 
+-    const APP_URL = 'https://nudentalr1699.builtwithrocket.new';
++    const APP_URL = 'https://nudashboard.com';
+     const deepLink = `${APP_URL}/rcm-dashboard`;
+ 
+     const subject = `📋 New Monthly Request — ${officeName} ${requestMonth}`;
+@@ -102,7 +102,7 @@ export async function notifyRCMUrgentRequest(urgentReq, officeName, submittedByN
+               needed_by_date: urgentReq?.needed_by_date || 'ASAP',
+               reason: urgentReq?.reason_notes || '',
+               patient_care_impact: urgentReq?.patient_care_impact || '',
+-              app_url: 'https://nudentalr1699.builtwithrocket.new',
++              app_url: 'https://nudashboard.com',
+             },
+           },
+         })

@@ -99,14 +99,10 @@ const PivotTable = ({ officeIdsKey = 'all', startDate, endDate, fetchVersion = 0
 
             const grossProduction = prod?.grossProduction ?? prod?.gross_production ?? null;
 
-            const rawAdj =
-              adj?.totalAdjustments ??
-              adj?.total_adjustments ??
-              adj?.adjustments ??
-              prod?.adjustments ??
-              prod?.totalAdjustments ??
-              null;
-            const productionAdjustments = rawAdj > 0 ? -rawAdj : rawAdj;
+            const summaryAdjustment = !adj?.error && adj?.source !== 'unavailable'
+              ? adj?.totalProductionAdjustments ?? adj?.totalAdjustments ?? adj?.total_adjustments ?? adj?.adjustments
+              : null;
+            const productionAdjustments = summaryAdjustment ?? prod?.adjustments ?? prod?.totalAdjustments ?? null;
 
             const netProduction =
               prod?.netProduction ??
@@ -129,7 +125,7 @@ const PivotTable = ({ officeIdsKey = 'all', startDate, endDate, fetchVersion = 0
               coll?.collections ??
               patientCollections + insuranceCollections;
 
-            if (prod?.error || coll?.error || [grossProduction, productionAdjustments, netProduction, patientCollections, insuranceCollections, totalCollections].some(value => typeof value !== 'number' || !Number.isFinite(value))) {
+            if (prod?.error || coll?.error || prod?.source === 'unavailable' || coll?.source === 'unavailable' || [grossProduction, productionAdjustments, netProduction, patientCollections, insuranceCollections, totalCollections].some(value => typeof value !== 'number' || !Number.isFinite(value))) {
               throw new Error('A complete verified financial record is unavailable for this office.');
             }
 

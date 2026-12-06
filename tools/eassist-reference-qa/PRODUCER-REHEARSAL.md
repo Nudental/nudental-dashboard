@@ -1,0 +1,15 @@
+# eAssist disputed receipt rehearsal
+
+This candidate extends PR #21 for the producer captured at the source fingerprint in [the first producer receipt](producer-receipt.json). The [second patch](producer-ledger.patch) applies to the reviewed office-identity fix from PR #15. [Both new fingerprints](producer-ledger-pins.json) pin the second change. The complete ingestion source stays in protected storage.
+
+Contradictory office labels create an atomic, idempotent entry for each supported New Jersey office named. The producer records the message identifier, available received time, normalized office, run and parsed-report digest. Its body reader does not expose a verified attachment digest, so the stored attachment hash is null. An unknown received time also stays null. No amounts, subject or body are copied into the control rows. Staten Island has no eAssist feed.
+
+The batch checks the durable decision before each normal, retry, missing-alert or backfill scan. The final placeholder insert obtains the same transaction lock as the disputed-receipt writer. If an earlier placeholder already exists, the dashboard projections from PR #21 withhold that office-day. A failed control-store request stops the scan and records a partial run when the log is available. Retries preserve human decisions. Rejecting one office's dispute allows normal handling of that office-day. An accepted dispute is held for separate operator resolution. No job replays historical receipts automatically.
+
+## Independent rerun
+
+1. Execute the [protected-source rehearsal](test-producer-ledger.py) with Python and the exact protected original capture as its only argument. The script applies both patches, compares full candidate fingerprints, reverses both patches, then runs the normal batch functions with synthetic mail and local in-memory transports. All 18 assertions passed, including multi-day coverage, previously received reports, and retries after one office has been released.
+2. In an empty disposable PostgreSQL database, run the [synthetic fixture](producer-ledger-fixture.sql), [two producer functions](producer-ledger.sql), [SQL assertions](producer-ledger-check.sql), and [inverse](producer-ledger-inverse.sql), in that order, with stop-on-error. The database rehearsal passed grants, cross-office atomicity, retries, existing placeholders, independent office resolution, exclusion of Staten Island and exact removal of the two functions. An additional two-connection test waited on a transaction lock, then observed the committed dispute. A service-role session successfully read the expected state.
+3. For a future authorized release, review the staging-table access policy first. Apply the #15 and #21 prerequisites and the two producer functions before switching the producer. Roll back the producer first. The inverse removes the RPCs and preserves ledger rows and decisions for reconciliation. The data owner must approve the deployed privilege model, historical reconciliation and the check of a future genuine morning receipt.
+
+No live mailbox, real patient records, outbound notifications or historical data were used in the rehearsal.

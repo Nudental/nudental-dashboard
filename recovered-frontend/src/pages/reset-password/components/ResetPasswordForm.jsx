@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../../../lib/supabase';
+import { resetBinding, updatePasswordWithBinding } from '../../../lib/sessionBoundPassword';
 import Icon from '../../../components/AppIcon';
 import PasswordStrengthIndicator, { requirements } from './PasswordStrengthIndicator';
 
@@ -27,7 +28,7 @@ const ResetPasswordForm = ({ onSuccess }) => {
     setError('');
     setLoading(true);
     try {
-      const { error: updateError } = await supabase?.auth?.updateUser({ password });
+      const { error: updateError } = await updatePasswordWithBinding(supabase, resetBinding(), password);
       if (updateError) {
         setError(updateError?.message || 'Failed to update password. Please try again.');
       } else {

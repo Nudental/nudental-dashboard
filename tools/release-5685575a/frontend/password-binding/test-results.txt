@@ -1,0 +1,42 @@
+Offline source tests, recovered-frontend/tests/password-account-binding (2026-12-06; toolchain: react 18.3.1, react-dom 18.3.1, react-router-dom 6.0.2, esbuild 0.19.12, @supabase/supabase-js 2.110.2, jsdom 24.1.3; inert in-process transport, synthetic users and password)
+Command: PW_TEST_NODE_MODULES=<toolchain> node --test --test-timeout=60000 tests/password-account-binding/password-account-binding.test.mjs tests/password-account-binding/main-layout-confirmation.test.mjs
+
+ok 1 - MainLayout: trusted device sees a durable confirmation, then the dashboard; the form never remounts
+ok 2 - MainLayout: the countdown alone finishes the change and reaches the dashboard
+ok 3 - MainLayout: when OTP is required the confirmation is followed by the OTP challenge, not the dashboard
+ok 4 - MainLayout: a new account never inherits the confirmation
+ok 5 - MainLayout: a new account that is not forced never sees the confirmation either
+ok 6 - MainLayout: same-user sign-out and re-login drops the confirmation
+ok 7 - change-password: normal update sends PUT and profile PATCH with the opening session only
+ok 8 - change-password: a confirmation shown for A disappears when B signs in, even if the page stays mounted
+ok 9 - change-password: shared client silently switched to another account before submit sends nothing
+ok 10 - change-password: open form stays bound to A after a delivered sign-in event for B
+ok 11 - change-password: open form is invalidated by same-user sign-out and re-login
+ok 12 - change-password: switch while PUT is in flight keeps PUT on A and discards the result
+ok 13 - change-password: switch immediately after verification cannot redirect the PUT or the PATCH
+ok 14 - change-password: refreshed token of the same sign-in session is accepted and used
+ok 15 - change-password: same user in a different sign-in session (silent) is refused
+ok 16 - account-settings: normal update uses the opening session
+ok 17 - account-settings: silent switch before submit sends nothing
+ok 18 - account-settings: open form stays bound to A after a delivered sign-in for B and after same-user re-login
+ok 19 - account-settings: refreshed token of the same session is accepted
+ok 20 - account-settings: server errors such as reauthentication_needed and weak_password pass through
+ok 21 - reset-password: recovery session updates its own account
+ok 22 - reset-password: a later sign-in in another tab is never adopted; nothing is sent
+ok 23 - reset-password: an ordinary sign-in during validation never creates a recovery binding
+ok 24 - reset-password: an already signed-in session without force is not a recovery binding
+ok 25 - reset-password forced: binds the opening session, clears the flag with it, and does not re-run the gate
+ok 26 - reset-password forced: a later sign-in for B is not adopted
+ok 27 - reset-password: same recovery session with a refreshed token is accepted
+ok 28 - reset-password: a second recovery event for B in another tab never replaces the first binding
+ok 29 - reset-password: same user in a different sign-in session (silent) is refused
+ok 30 - reset-password forced: switch immediately after verification cannot redirect the PUT or the PATCH
+ok 31 - reset helper: a session swap right after verification cannot redirect the profile PATCH
+ok 32 - provider: nonce passes through, old bindings are rejected after sign-out and same-user re-login
+ok 33 - provider: a result that returns after the account changed is discarded
+ok 34 - isolated email recovery page and shared client module are byte-identical to the 5685575a baseline
+ok 35 - no in-app password form calls the shared auth.updateUser
+ok 36 - control: pinned auth-js updateUser sends whichever session the shared client holds at dispatch
+# tests 36
+# pass 36
+# fail 0

@@ -1,0 +1,36 @@
+{
+  "commit": "138d0ca9d5650c68e1ab5e1cae2b23bb388523a2",
+  "prior_source_patch": "8f647e786b445fc4d44c1c3799ce1ea9838dc0a9f29ddfc703eeaeb0a56c6e20",
+  "subject_gate_patch": "e025470feab61b0ccd4f923b1c2a81c8c2b184d7a2926391b462ea4bab7927db",
+  "peer_gate_patch": "712d8ffd7b079130162b26502292578a4c29f0950b08dfbf78815686c39a934a",
+  "verified_two_patch_auth_context_sha256": "3c1c680e6ad49017d8d9cf93b44ae6dc3bfacdc954234e68742ea501eb40a893",
+  "late_callback_patch_sha256": "565eda7c6a88552fdfa0601da30c2b4753906b1d9cf25c7c7437f88feb31ddb7",
+  "source_patch_sha256": "77b9c803fd72b0d361db30a21e67c0cff6d76ff61d928a93a443a1237f01e7b5",
+  "source_files": {
+    "src/contexts/AuthContext.jsx": {
+      "git": "92f817f2ae6d6759f8ee6b5748254a301350eef68bcec75f0f4f7a153f9c2be8",
+      "pre_gate": "6b2e34bd33c56dad733f2cd012b68c7b15afe890d78985c774d0f357170b4a41",
+      "reviewed": "309f610ece189d10b963684b75f5d4bff9dec0976aa9140763ab0732280125e5"
+    },
+    "src/pages/otp-challenge/index.jsx": {
+      "git": "5211c9aa0611892e30392d04e06bbbfd394b4cacf224d735cff212d935974095",
+      "pre_gate": "5211c9aa0611892e30392d04e06bbbfd394b4cacf224d735cff212d935974095",
+      "reviewed": "e74b9dfaa0124eb30d186c60ea51a80a1f661850d52793aba1bb02bb1ad12fd6"
+    },
+    "src/components/layout/Header.jsx": {
+      "git": "7125970ccd40b1dde308657ef4d5f3f433ce852201bdf53339b6b9ecc1c9a8c5",
+      "pre_gate": "7125970ccd40b1dde308657ef4d5f3f433ce852201bdf53339b6b9ecc1c9a8c5",
+      "reviewed": "347c982970cfd6281178edff58411425d513fe3852d0aa92dc4568d141a61227"
+    },
+    "src/components/layout/MainLayout.jsx": {
+      "git": "0bf59f274d228e7550aa6404ee97acdbfc2c1325a27ba226d92bc1e645c3318a",
+      "pre_gate": "0bf59f274d228e7550aa6404ee97acdbfc2c1325a27ba226d92bc1e645c3318a",
+      "reviewed": "5b9714d73a041c9e2f360b6198c8169cc19d88222355781feab0e637e9cb26de"
+    },
+    "src/pages/account-settings/index.jsx": {
+      "git": "bc5be08b30cc7a153654e51e321a7e7ba7c2e5d1a0357e8e417e78560e5286d2",
+      "pre_gate": "bc5be08b30cc7a153654e51e321a7e7ba7c2e5d1a0357e8e417e78560e5286d2",
+      "reviewed": "c8657eccb28f76cf6b550a8359a629867dde4d80072628e2d00a0082d1484cd7"
+    }
+  }
+}
