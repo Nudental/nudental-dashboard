@@ -276,3 +276,41 @@ test('single-office account whose office has no verified location: withheld, zer
   assert.match(r.text, /withheld because the selected office could not be matched/);
   void c;
 });
+
+// Source contract (preserved middleware get_production_summary /
+// get_collections_summary): totals are zero-filled with source:"unavailable"
+// when the source tables are empty; adjustments are always returned, signed.
+test('source contract: an "unavailable" source is never treated as an observed zero', async () => {
+  const BARNEGAT_ID = '1c719b5b-fd77-4da8-a1b9-2209f1cea63e';
+  const zeroUnavailable = { grossProduction: 0, netProduction: 0, adjustments: 0, writeOffs: 0, source: 'unavailable' };
+  for (const scope of [['all'], [BRICK_ID], [BRICK_ID, BARNEGAT_ID]]) {
+    globalThis.__fin = { calls: [], reply, override: (name) => (name === 'ascendApi.getProduction' ? zeroUnavailable : undefined) };
+    await assert.rejects(service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', scope), /unavailable/, JSON.stringify(scope));
+  }
+  globalThis.__fin = { calls: [], reply, override: (name) => (name === 'ascendApi.getProduction' ? { ...zeroUnavailable, source: 'sqlite' } : undefined) };
+  assert.equal((await service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', [BRICK_ID])).netProduction, 0, 'an observed zero stays zero');
+});
+
+test('source contract: multi-office adjustments stay signed and a missing value is unavailable', async () => {
+  const BARNEGAT_ID = '1c719b5b-fd77-4da8-a1b9-2209f1cea63e';
+  const rows = { '14000000000435': { grossProduction: 100, netProduction: 90, adjustments: -10, writeOffs: 10, source: 'sqlite' },
+    '14000000000434': { grossProduction: 50, netProduction: 55, adjustments: 5, writeOffs: 0, source: 'sqlite' } };
+  globalThis.__fin = { calls: [], reply, override: (name, args) => (name === 'ascendApi.getProduction' ? rows[args[2]] : undefined) };
+  const sum = await service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', [BRICK_ID, BARNEGAT_ID]);
+  assert.deepEqual(sum, { grossProduction: 150, netProduction: 145, adjustments: -5 });
+  const { adjustments, ...noAdjustments } = rows['14000000000434']; void adjustments;
+  globalThis.__fin = { calls: [], reply, override: (name, args) => (name === 'ascendApi.getProduction' ? (args[2] === '14000000000434' ? noAdjustments : rows[args[2]]) : undefined) };
+  await assert.rejects(service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', [BRICK_ID, BARNEGAT_ID]), /unavailable/,
+    'a missing adjustment is not replaced by 0 or by the opposite-signed writeOffs magnitude');
+});
+
+test('trend: a month whose source is unavailable makes the whole trend unavailable', async () => {
+  let n = 0;
+  const r = await render(current, { profile: OWNER, permissions: perms([]), override: (name) => {
+    if (name !== 'ascendApi.getCollections') return undefined;
+    n += 1; return n === 3 ? { totalCollections: 0, source: 'unavailable' } : undefined;
+  } });
+  const { rows, error } = trendOf(r);
+  assert.match(error || '', /unavailable/);
+  assert.deepEqual(rows, []);
+});
