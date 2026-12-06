@@ -17,6 +17,12 @@ export const format = (d) => d.toISOString().slice(0, 10);
 export const getDaysInMonth = () => 30;
 export const subMonths = (d) => d;
 export const monthLabel = (y, m) => `${y}-${m}`;
-const Box = (name) => (props) => React.createElement('div', { 'data-stub': name }, props?.children);
+const Box = (name) => (props) => {
+  // Lets a test choose and apply offices the way the analytics filter panel does.
+  if (typeof props?.setSelectedOffices === 'function' && typeof props?.onApplyFilters === 'function' && props?.setAnalysisMode) {
+    g().filter = { select: props.setSelectedOffices, apply: props.onApplyFilters };
+  }
+  return React.createElement('div', { 'data-stub': name }, props?.children);
+};
 export default Box('component');
 export const Stub = Box;

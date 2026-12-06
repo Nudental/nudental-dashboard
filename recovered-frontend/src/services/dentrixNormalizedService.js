@@ -176,22 +176,33 @@ export const fetchFinancialReportForOffices = async (method, startDate, endDate,
     return verified(await ascendApi[method](startDate, endDate, scope.all ? null : scope.locationIds[0]));
   }
   const rows = (await Promise.all(scope.locationIds.map(locationId => ascendApi[method](startDate, endDate, locationId)))).map(verified);
-  const sum = (keys, fallback) => rows.reduce((total, row) => {
-    const value = keys.map(key => row?.[key]).find(value => value != null) ?? fallback;
-    if (value == null || value === '' || !Number.isFinite(Number(value))) {
-      throw new Error('Financial report unavailable for one or more selected offices.');
+  if (rows.some(row => !row || typeof row !== 'object' || row.error)) {
+    throw new Error('Financial report unavailable for one or more selected offices.');
+  }
+  // Field by field: a total is reported only when every selected office
+  // reported that field. A field one office lacks is null (unavailable), never
+  // 0, and it does not take the other fields down with it. Each view decides
+  // which fields it requires.
+  const sum = (keys) => {
+    let total = 0;
+    for (const row of rows) {
+      const value = keys.map(key => row[key]).find(value => value != null);
+      if (value == null || value === '' || typeof value === 'boolean' || !Number.isFinite(Number(value))) return null;
+      total += Number(value);
     }
-    return total + Number(value);
-  }, 0);
+    return total;
+  };
   // Aggregate signed source amounts; existing views apply their display rules afterward.
   return method === 'getProduction' ? {
     grossProduction: sum(['grossProduction']),
     netProduction: sum(['netProduction']),
-    // Signed: the source always returns adjustments; a missing value is unavailable, not 0.
+    // Signed: the source always returns adjustments; a missing value is unavailable, not 0,
+    // and never replaced by the unsigned writeOffs magnitude.
     adjustments: sum(['adjustments']),
   } : {
     insuranceCollections: sum(['insuranceCollections', 'insurance_collections']),
     patientCollections: sum(['patientCollections', 'patient_collections']),
+    // Never derived from the components: the source total is ABS(SUM) and the sign is withheld.
     totalCollections: sum(['totalCollections', 'total_collections', 'collections']),
   };
 };
