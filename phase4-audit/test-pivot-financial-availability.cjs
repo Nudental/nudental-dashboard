@@ -13,3 +13,32 @@ test('true zeros and undefined rate preserve successful empty-activity financial
 test('signed collection arithmetic is preserved across office totals',async()=>{const r=setup(),normal=r.api.getCollections;r.api.getCollections=async(...args)=>{const row=await normal(...args);return Object.fromEntries(Object.entries(row).map(([k,v])=>[k,-v]))};r.run();await tick();assert.equal(r.state.Rows.at(-1).totalCollections,-270);assert.equal(r.state.Rows.at(-1).collectionRate,-0.9)});
 test('an empty resolved office selection does not invent a Total0 row',async()=>{const r=setup('missing');r.run();await tick();assert.equal(r.calls.length,0);assert.equal(r.state.Rows.length,0);assert.match(r.state.Error,/unavailable/)});
 test('existing request guard ignores an obsolete failed refresh',async()=>{const r=setup(),pending=[];for(const method of Object.keys(r.api))r.api[method]=(...args)=>new Promise((resolve,reject)=>pending.push({method,args,resolve,reject}));r.run();const old=pending.slice();r.env.officeIdsKey='one';r.run();for(const p of pending.slice(old.length))p.resolve(p.method==='getProduction'?{grossProduction:120,netProduction:100,adjustments:-20}:p.method==='getCollections'?{patientCollections:40,insuranceCollections:50,totalCollections:90}:{totalAdjustments:-20});await tick();old.forEach(p=>p.reject(Error('Old failure')));await tick();assert.equal(r.state.Rows.at(-1).netProduction,100);assert.equal(r.state.Error,null)});
+
+test('pivot preserves positive and negative signed production adjustments and verified zero', async () => {
+  for (const amount of [-3, 0, 4]) {
+    for (const source of ['summary', 'production']) {
+      const r = setup('one');
+      r.api.getProduction = async () => ({grossProduction: 100, netProduction: 100 + amount, adjustments: source === 'summary' ? null : amount, writeOffs: 27});
+      r.api.getAdjustmentsSummary = async () => source === 'summary'
+        ? {totalProductionAdjustments: amount, writeOffs: 27}
+        : {totalProductionAdjustments: 0, source: 'unavailable', writeOffs: 27};
+      r.run();
+      await tick();
+      assert.equal(r.state.Error, null);
+      assert.equal(r.state.Rows.length, 2);
+      assert.ok(r.state.Rows.every(row => row.productionAdjustments === amount));
+    }
+  }
+});
+
+test('a write-off alone or unavailable production cannot establish a pivot adjustment', async () => {
+  for (const prod of [{writeOffs: 27}, {source: 'unavailable', adjustments: 0}]) {
+    const r = setup('one');
+    r.api.getProduction = async () => ({grossProduction: 100, netProduction: 80, ...prod});
+    r.api.getAdjustmentsSummary = async () => ({writeOffs: 27});
+    r.run();
+    await tick();
+    assert.equal(r.state.Rows.length, 0);
+    assert.match(r.state.Error, /unavailable/);
+  }
+});
