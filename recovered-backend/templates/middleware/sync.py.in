@@ -203,6 +203,11 @@ def init_db():
             raw TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS cache_scan_status (
+            table_name TEXT PRIMARY KEY, attempt_started_at REAL NOT NULL,
+            status TEXT NOT NULL, last_completed_at REAL
+        );
+
         CREATE TABLE IF NOT EXISTS sync_state (
             table_name TEXT PRIMARY KEY,
             last_id TEXT,
@@ -272,6 +277,45 @@ def _save_sync_state(conn: sqlite3.Connection, table_name: str, last_id: str, co
             last_synced_at = excluded.last_synced_at,
             total_count = sync_state.total_count + excluded.total_count
     """, (table_name, last_id, time.time(), count))
+
+
+# These receipts describe local incremental polling, separately from page writes
+# in sync_state and independently of the Supabase mirror.
+HUDDLE_CACHE_SOURCES = (
+    "procedures", "adjustments", "locations", "providers", "appointments",
+    "patient_payments", "insurance_payments",
+)
+
+
+def _record_cache_scan(conn, name, started, status):
+    if name not in HUDDLE_CACHE_SOURCES:
+        return
+    completed = time.time() if status == "complete" else None
+    with conn:
+        conn.execute("""
+            INSERT INTO cache_scan_status(table_name, attempt_started_at, status, last_completed_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(table_name) DO UPDATE SET
+                attempt_started_at = excluded.attempt_started_at,
+                status = excluded.status,
+                last_completed_at = COALESCE(excluded.last_completed_at, cache_scan_status.last_completed_at)
+            WHERE excluded.attempt_started_at >= cache_scan_status.attempt_started_at
+        """, (name, started, status, completed))
+
+
+def get_huddle_cache_status():
+    """Read status metadata only. Existing caches start with unknown coverage."""
+    from contextlib import closing
+    slots = ",".join("(?)" for _ in HUDDLE_CACHE_SOURCES)
+    with closing(get_db()) as conn:
+        rows = conn.execute(f"""
+            WITH sources(table_name) AS (VALUES {slots})
+            SELECT src.table_name, s.attempt_started_at, COALESCE(s.status, 'unknown') AS status,
+                   s.last_completed_at, w.last_synced_at AS last_page_write_at
+            FROM sources src LEFT JOIN cache_scan_status s USING(table_name)
+            LEFT JOIN sync_state w USING(table_name)
+            """, HUDDLE_CACHE_SOURCES).fetchall()
+    return {row["table_name"]: dict(row) for row in rows}
 
 
 def _extract_nested_id(obj) -> Optional[str]:
@@ -393,6 +437,7 @@ def _sync_table(
     last_http_status: Optional[int] = None
     last_error: Optional[str] = None
 
+    _record_cache_scan(conn, table_name, started_ts, "in_progress")
     logger.info(f"Syncing {table_name} from {endpoint} (cursor: {cursor_id})")
 
     while True:
@@ -400,7 +445,11 @@ def _sync_table(
         if cursor_id:
             req_params["lastId"] = cursor_id
 
-        status, body, elapsed = client.get(endpoint, params=req_params)
+        try:
+            status, body, elapsed = client.get(endpoint, params=req_params)
+        except Exception:
+            _record_cache_scan(conn, table_name, started_ts, "failed")
+            raise
         last_http_status = status
 
         if status != 200:
@@ -408,7 +457,13 @@ def _sync_table(
             logger.error(f"Sync {table_name}: HTTP {status} - {str(body)[:200]}")
             break
 
-        items = body.get("data", []) if isinstance(body, dict) else (body if isinstance(body, list) else [])
+        items = body.get("data") if isinstance(body, dict) else body
+        if not isinstance(items, list) or any(not isinstance(row, dict) or not row.get("id") for row in items):
+            last_error = "Invalid source page"
+            break
+        if items and str(items[-1]["id"]) == str(cursor_id):
+            last_error = "Non-advancing source cursor"
+            break
 
         if not items:
             logger.info(f"Sync {table_name}: No more items (page {page})")
@@ -434,9 +489,9 @@ def _sync_table(
                         try:
                             _rebuild_distribution_lines_for_item(conn, table_name, item)
                         except Exception as e:
-                            # Do not fail the whole sync — log first few
-                            if page_sqlite_fail <= 3:
-                                logger.warning(f"distribution_lines upsert {table_name}: {e}")
+                            # This source is incomplete until its linked lines are stored.
+                            # The existing page retry preserves the cursor for a later replay.
+                            raise RuntimeError("distribution materialization failed") from e
 
                     # Mirror to Supabase AFTER every successful SQLite write (Fix C1/C2)
                     if SUPABASE_SYNC_ENABLED:
@@ -490,12 +545,13 @@ def _sync_table(
         time.sleep(0.05)
 
     duration_ms = int((time.time() - started_ts) * 1000)
-    if total_synced == 0 and (last_http_status == 200):
-        audit_status = "nodata"
-    elif last_http_status != 200:
-        audit_status = "failed"
-    elif total_sqlite_fail or total_sb_fail:
+    _record_cache_scan(conn, table_name, started_ts, "failed" if last_error else "complete")
+    if total_sqlite_fail or total_sb_fail:
         audit_status = "partial"
+    elif last_error:
+        audit_status = "failed"
+    elif total_synced == 0 and last_http_status == 200:
+        audit_status = "nodata"
     else:
         audit_status = "success"
 
@@ -633,11 +689,22 @@ def _map_location(item: dict) -> tuple:
 
 def sync_all(client: Optional[AscendClient] = None) -> dict:
     """Run a full incremental sync for all tables. Returns sync stats."""
+    # The scheduled thread and manual worker can run in separate processes.
+    # Hold a separate, data-free SQLite lock for the full scan. The source
+    # database remains available to readers and the OS releases a crashed lock.
+    from contextlib import closing
+    lock_file = str(DB_PATH) + ".scan-lock.sqlite"
+    with closing(sqlite3.connect(lock_file, timeout=30)) as scan_lock:
+        scan_lock.execute("BEGIN EXCLUSIVE")
+        with closing(get_db()) as source_connection:
+            return _sync_all_locked(client, source_connection)
+
+
+def _sync_all_locked(client, conn):
     if client is None:
         client = AscendClient(creds_path=PROD_CREDS_PATH)
         client.authenticate()
 
-    conn = get_db()
     stats = {}
 
     # Static data (providers, locations)
@@ -648,15 +715,21 @@ def sync_all(client: Optional[AscendClient] = None) -> dict:
         ("/v1/locations", "locations", _map_location),
     ]:
         started_ts = time.time()
-        status, body, _ = client.get(endpoint, params={"pageSize": 500})
+        _record_cache_scan(conn, table, started_ts, "in_progress")
+        try:
+            status, body, _ = client.get(endpoint, params={"pageSize": 500})
+        except Exception:
+            _record_cache_scan(conn, table, started_ts, "failed")
+            raise
         fetched = 0
         sqlite_ok = 0
         sqlite_fail = 0
         sb_ok = 0
         sb_fail = 0
 
-        if status == 200:
-            items = body.get("data", []) if isinstance(body, dict) else []
+        items = body.get("data") if isinstance(body, dict) else body
+        valid_items = isinstance(items, list) and all(isinstance(item, dict) and item.get("id") for item in items)
+        if status == 200 and valid_items:
             fetched = len(items)
             with conn:
                 for item in items:
@@ -686,7 +759,10 @@ def sync_all(client: Optional[AscendClient] = None) -> dict:
             logger.info(f"Synced {fetched} {table} (sqlite_ok={sqlite_ok}, sb_ok={sb_ok}, sb_fail={sb_fail})")
 
         duration_ms = int((time.time() - started_ts) * 1000)
-        audit_status = "success" if (status == 200 and sqlite_fail == 0 and sb_fail == 0) else ("failed" if status != 200 else "partial")
+        # The static-source reader issues one request. A full page cannot prove exhaustion.
+        scan_complete = status == 200 and valid_items and fetched < 500 and sqlite_fail == 0
+        _record_cache_scan(conn, table, started_ts, "complete" if scan_complete else "failed")
+        audit_status = "success" if scan_complete and sb_fail == 0 else ("failed" if status != 200 or not valid_items else "partial")
         try:
             write_sync_audit(
                 endpoint_key=table,

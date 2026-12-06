@@ -120,6 +120,12 @@ test('four real operational pages with isolated synthetic data and a non-Eastern
     assert(calls.some(c=>c.method==='getOrCreateHuddleForDate' && c.args[0]==='synthetic-a' && c.args[2]==='2026-11-02'));
     assert(calls.some(c=>c.table==='daily_entries' && c.operations.some(f=>f[1]==='entry_date' && f[2]==='2026-10-30') && c.operations.some(f=>f[1]==='office_id' && f[2]==='synthetic-a')));
     await page.evaluate(() => qa.eodFail=true); await refresh(); await visible('Previous weekday EOD data unavailable');
+    await page.evaluate(() => {qa.prefillCoverage={basis:'oldest_completed_incremental_cache_scan',metrics:{new_patients_today:{coverage:'reported'}}};});
+    await date.fill('2026-11-04');await visible('Oldest completed report source scan');await visible('Count from the completed appointment source scan');
+    assert.equal(await valueAfterLabel("Today's New Patients"),'0');
+    await page.evaluate(() => {qa.stamp=null;qa.prefillCoverage.metrics.new_patients_today.coverage='unavailable';});
+    await date.fill('2026-11-05');await visible('Today’s count is unavailable');await visible('Oldest completed report source scan: Unavailable');
+    assert.equal(await valueAfterLabel("Today's New Patients"),'—');
     await page.evaluate(() => qa.prefillWrongOffice=true);
     await date.fill('2026-11-03');
     await visible('The source did not return a report for this office and date');
