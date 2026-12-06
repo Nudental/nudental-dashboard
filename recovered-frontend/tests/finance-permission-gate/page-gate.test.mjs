@@ -76,13 +76,19 @@ const reply = (name, args) => {
 };
 const perms = (granted, loading = false) => () => ({ loading, permissionsMap: {}, hasPermission: (k) => granted.includes(k) });
 
-async function render(mod, { profile, permissions, office, canSwitch, override }) {
+async function render(mod, { profile, permissions, office, canSwitch, override, applyOffices }) {
   globalThis.__fin = { calls: [], reply, profile, permissions, office, canSwitch, override };
   const { React, createRoot, act } = mod;
   const c = document.createElement('div'); document.body.appendChild(c);
   const root = createRoot(c);
   await act(async () => { root.render(React.createElement(mod.default)); });
   for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  if (applyOffices) {
+    globalThis.__fin.chart = undefined; globalThis.__fin.calls = [];
+    await act(async () => { globalThis.__fin.filter.select([...applyOffices]); });
+    await act(async () => { globalThis.__fin.filter.apply(); });
+    for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  }
   const result = { text: c.textContent, chart: globalThis.__fin.chart, calls: globalThis.__fin.calls, denied: Boolean(c.querySelector('#denied')), content: Boolean(c.querySelector('[data-stub]')), loading: /Loading Financial Analytics/.test(c.textContent) };
   await act(async () => root.unmount()); c.remove();
   return result;
@@ -170,7 +176,7 @@ test('trend: 12 consecutive monthly observations of production and collections',
     const [y0, m0] = starts[i - 1].split('-').map(Number); const [y1, m1] = starts[i].split('-').map(Number);
     assert.equal((y1 * 12 + m1) - (y0 * 12 + m0), 1, 'consecutive months');
   }
-  assert.ok(rows.every((x) => x.revenue === 9 && x.collections === 8 && x.ucrProduction === 10 && x.adjustments === 1));
+  assert.ok(rows.every((x) => x.revenue === 9 && x.collections === 8 && x.ucrProduction === 10 && x.adjustments === -1), 'adjustments stay signed');
 });
 
 test('trend: an actual zero month stays zero and is not treated as missing', async () => {
@@ -206,7 +212,7 @@ test('trend: one month without collections makes the whole trend unavailable, ne
 // The trend's multi-office path goes through the shared service; test it directly.
 const service = await (async () => {
   const out = await esbuild.build({
-    stdin: { contents: "export { fetchFinancialReportForOffices, resolveFinancialOfficeScope, resolveLocationId, locationListParam, singleLocationParam } from '../../services/dentrixNormalizedService'; export { getFinancialGoalContext } from " + JSON.stringify(path.join(src, 'services/goalsService.js')) + ";", resolveDir: pageDir, loader: 'js', sourcefile: 'svc.js' },
+    stdin: { contents: "export { financialAmount, fetchFinancialReportForOffices, resolveFinancialOfficeScope, resolveLocationId, locationListParam, singleLocationParam } from '../../services/dentrixNormalizedService'; export { getFinancialGoalContext } from " + JSON.stringify(path.join(src, 'services/goalsService.js')) + ";", resolveDir: pageDir, loader: 'js', sourcefile: 'svc.js' },
     bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2020',
     nodePaths: [path.join(toolchain, 'node_modules')], define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env': '{}' },
     plugins: [plugin], logLevel: 'silent',
@@ -227,7 +233,10 @@ test('trend service: a multi-office selection asks each office once and sums the
   assert.equal(new Set(scopes).size, 2);
   assert.deepEqual(sum, { insuranceCollections: 10, patientCollections: 6, totalCollections: 16 });
   globalThis.__fin = { calls: [], reply, override: (name, args) => (name === 'ascendApi.getCollections' && (args[2] === scopes[0] ? { message: 'unavailable' } : full)) || undefined };
-  await assert.rejects(service.fetchFinancialReportForOffices('getCollections', '2026-01-01', '2026-01-31', [BRICK, BARNEGAT]), /unavailable/);
+  assert.deepEqual(await service.fetchFinancialReportForOffices('getCollections', '2026-01-01', '2026-01-31', [BRICK, BARNEGAT]),
+    { insuranceCollections: null, patientCollections: null, totalCollections: null }, 'one office without values: every total unavailable, never zero');
+  globalThis.__fin = { calls: [], reply, override: (name, args) => (name === 'ascendApi.getCollections' && (args[2] === scopes[0] ? { error: 'x' } : full)) || undefined };
+  await assert.rejects(service.fetchFinancialReportForOffices('getCollections', '2026-01-01', '2026-01-31', [BRICK, BARNEGAT]), /unavailable/, 'an office error rejects the report');
 });
 
 // Office scope: only the explicit all-office state means all; an empty or
@@ -300,8 +309,9 @@ test('source contract: multi-office adjustments stay signed and a missing value 
   assert.deepEqual(sum, { grossProduction: 150, netProduction: 145, adjustments: -5 });
   const { adjustments, ...noAdjustments } = rows['14000000000434']; void adjustments;
   globalThis.__fin = { calls: [], reply, override: (name, args) => (name === 'ascendApi.getProduction' ? (args[2] === '14000000000434' ? noAdjustments : rows[args[2]]) : undefined) };
-  await assert.rejects(service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', [BRICK_ID, BARNEGAT_ID]), /unavailable/,
-    'a missing adjustment is not replaced by 0 or by the opposite-signed writeOffs magnitude');
+  assert.deepEqual(await service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', [BRICK_ID, BARNEGAT_ID]),
+    { grossProduction: 150, netProduction: 145, adjustments: null },
+    'a missing adjustment is unavailable: not 0, not the opposite-signed writeOffs magnitude, and gross/net stay valid');
 });
 
 test('trend: a month whose source is unavailable makes the whole trend unavailable', async () => {
@@ -313,4 +323,156 @@ test('trend: a month whose source is unavailable makes the whole trend unavailab
   const { rows, error } = trendOf(r);
   assert.match(error || '', /unavailable/);
   assert.deepEqual(rows, []);
+});
+
+// Required vs optional fields (Finance finding on eabaa40). The two-office
+// trend requires net production and total collections; gross production,
+// adjustments and the collection components are optional and stay null when
+// any selected office lacks them. Synthetic values only.
+const TWO = [BRICK_ID, '1c719b5b-fd77-4da8-a1b9-2209f1cea63e'];
+const BARNEGAT_LOC = '14000000000434';
+const twoOffice = (prod, coll) => (name, args) => {
+  const barnegat = args[2] === BARNEGAT_LOC;
+  if (name === 'ascendApi.getProduction') return barnegat ? prod : { grossProduction: 10, netProduction: 9, adjustments: -1, source: 'sqlite' };
+  if (name === 'ascendApi.getCollections') return barnegat ? coll : { insuranceCollections: 5, patientCollections: 3, totalCollections: 8, source: 'sqlite' };
+  return undefined;
+};
+const FULL_PROD = { grossProduction: 10, netProduction: 9, adjustments: -1, source: 'sqlite' };
+const FULL_COLL = { insuranceCollections: 5, patientCollections: 3, totalCollections: 8, source: 'sqlite' };
+const twoOfficeTrend = (override) => render(current, { profile: OWNER, permissions: perms([]), override, applyOffices: TWO });
+
+test('two-office trend: every request is scoped, and complete data sums both offices', async () => {
+  const r = await twoOfficeTrend(twoOffice(FULL_PROD, FULL_COLL));
+  const { rows, error } = trendOf(r);
+  assert.equal(error, null);
+  assert.equal(rows.length, 12);
+  const trendCalls = r.calls.filter(([n]) => n === 'ascendApi.getProduction' || n === 'ascendApi.getCollections');
+  assert.ok(trendCalls.length >= 48 && trendCalls.every((c) => c[c.length - 1] !== 'null'), 'never an unscoped call');
+  assert.ok(rows.every((x) => x.revenue === 18 && x.collections === 16 && x.ucrProduction === 20 && x.adjustments === -2), 'adjustments stay signed');
+});
+
+test('two-office trend: missing gross production keeps net production (gross unavailable, not zero)', async () => {
+  const { grossProduction, ...noGross } = FULL_PROD; void grossProduction;
+  const { rows, error } = trendOf(await twoOfficeTrend(twoOffice(noGross, FULL_COLL)));
+  assert.equal(error, null);
+  assert.equal(rows.length, 12);
+  assert.ok(rows.every((x) => x.revenue === 18 && x.ucrProduction === null && x.adjustments === -2 && x.collections === 16));
+});
+
+test('two-office trend: a missing collection component keeps the valid total', async () => {
+  for (const drop of ['patientCollections', 'insuranceCollections']) {
+    const { [drop]: gone, ...partial } = FULL_COLL; void gone;
+    const { rows, error } = trendOf(await twoOfficeTrend(twoOffice(FULL_PROD, partial)));
+    assert.equal(error, null, drop);
+    assert.equal(rows.length, 12, drop);
+    assert.ok(rows.every((x) => x.collections === 16 && x.revenue === 18), drop);
+  }
+});
+
+test('two-office trend: both adjustment fields missing is unavailable (null), never numeric zero', async () => {
+  const { adjustments, ...noAdj } = FULL_PROD; void adjustments;
+  for (const prod of [noAdj, { ...noAdj, writeOffs: 1 }]) {
+    const { rows, error } = trendOf(await twoOfficeTrend(twoOffice(prod, FULL_COLL)));
+    assert.equal(error, null);
+    assert.equal(rows.length, 12);
+    assert.ok(rows.every((x) => x.adjustments === null && x.revenue === 18 && x.ucrProduction === 20), JSON.stringify(prod));
+  }
+});
+
+test('two-office trend: a missing required field (net production or total collections) withholds the trend', async () => {
+  const { netProduction, ...noNet } = FULL_PROD; void netProduction;
+  const { totalCollections, ...noTotal } = FULL_COLL; void totalCollections;
+  for (const [prod, coll, label] of [[noNet, FULL_COLL, 'net'], [FULL_PROD, noTotal, 'total'], [FULL_PROD, { ...FULL_COLL, totalCollections: '' }, 'blank total']]) {
+    const { rows, error } = trendOf(await twoOfficeTrend(twoOffice(prod, coll)));
+    assert.match(error || '', /unavailable/, label);
+    assert.deepEqual(rows, [], label);
+  }
+});
+
+test('multi-office service: totals are never derived from components, and each field stands alone', async () => {
+  const { totalCollections, ...noTotal } = FULL_COLL; void totalCollections;
+  globalThis.__fin = { calls: [], reply, override: twoOffice(FULL_PROD, noTotal) };
+  assert.deepEqual(await service.fetchFinancialReportForOffices('getCollections', '2026-01-01', '2026-01-31', TWO),
+    { insuranceCollections: 10, patientCollections: 6, totalCollections: null });
+  globalThis.__fin = { calls: [], reply, override: twoOffice({ ...FULL_PROD, grossProduction: true, netProduction: '9' }, FULL_COLL) };
+  assert.deepEqual(await service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', TWO),
+    { grossProduction: null, netProduction: 18, adjustments: -2 }, 'a boolean is not a number; a numeric string is the existing wire format');
+});
+
+// Source contract for amounts: only finite numbers and plain decimal strings
+// are observations. Anything Number() would quietly turn into 0 is unavailable.
+const MALFORMED = ['', ' ', '\t\n', [], [0], ['5'], {}, true, false, '0x10', '0b1', '0o7', '1,000', '$5', '5 ', ' 5', 'NaN', 'Infinity', '-Infinity', Infinity, NaN, '1e999', null, undefined];
+
+test('amount parser: true zero kept, supported numbers and decimal strings accepted, everything else unavailable', () => {
+  for (const [input, expected] of [[0, 0], [-0, -0], ['0', 0], ['0.00', 0], [-12.5, -12.5], ['-12.5', -12.5], ['+3', 3], ['.5', 0.5], ['5.', 5], ['1e3', 1000], [1e3, 1000]]) {
+    assert.equal(Object.is(service.financialAmount(input), expected), true, JSON.stringify(input));
+  }
+  for (const input of MALFORMED) assert.equal(service.financialAmount(input), null, String(JSON.stringify(input)));
+});
+
+test('multi-office service: malformed amounts are unavailable (null), never 0; a true 0 sums as 0', async () => {
+  for (const bad of MALFORMED) {
+    globalThis.__fin = { calls: [], reply, override: twoOffice({ ...FULL_PROD, grossProduction: bad }, FULL_COLL) };
+    const sum = await service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', TWO);
+    assert.equal(sum.grossProduction, null, String(JSON.stringify(bad)));
+    assert.equal(sum.netProduction, 18);
+  }
+  globalThis.__fin = { calls: [], reply, override: twoOffice({ ...FULL_PROD, grossProduction: 0, adjustments: '0' }, FULL_COLL) };
+  const zero = await service.fetchFinancialReportForOffices('getProduction', '2026-01-01', '2026-01-31', TWO);
+  assert.equal(zero.grossProduction, 10); assert.equal(zero.adjustments, -1);
+});
+
+test('trend: whitespace, arrays or booleans in a required field withhold the trend; in an optional field they are null', async () => {
+  for (const bad of [' ', [], true, '0x10']) {
+    for (const [prod, coll] of [[{ ...FULL_PROD, netProduction: bad }, FULL_COLL], [FULL_PROD, { ...FULL_COLL, totalCollections: bad }]]) {
+      const single = trendOf(await render(current, { profile: OWNER, permissions: perms([]), override: (name) => (
+        name === 'ascendApi.getProduction' ? prod : name === 'ascendApi.getCollections' ? coll : undefined) }));
+      assert.match(single.error || '', /unavailable/, `all offices ${JSON.stringify(bad)}`);
+      assert.deepEqual(single.rows, []);
+      const two = trendOf(await twoOfficeTrend(twoOffice(prod, coll)));
+      assert.match(two.error || '', /unavailable/, `two offices ${JSON.stringify(bad)}`);
+    }
+    const optional = trendOf(await render(current, { profile: OWNER, permissions: perms([]), override: (name) => (
+      name === 'ascendApi.getProduction' ? { ...FULL_PROD, grossProduction: bad, adjustments: bad } : name === 'ascendApi.getCollections' ? FULL_COLL : undefined) }));
+    assert.equal(optional.error, null);
+    assert.ok(optional.rows.every((x) => x.ucrProduction === null && x.adjustments === null && x.revenue === 9), JSON.stringify(bad));
+  }
+});
+
+// Write-offs are a separate measure: they never stand in for missing adjustments,
+// and a valid adjustment keeps its own sign. Synthetic amounts only.
+const ADJ_CASES = [
+  ['missing adjustments, write-offs present', { grossProduction: 120, netProduction: 100, writeOffs: -20, source: 'sqlite' }, null],
+  ['real zero adjustments, write-offs present', { grossProduction: 120, netProduction: 120, adjustments: 0, writeOffs: -20, source: 'sqlite' }, 0],
+  ['negative adjustments', { grossProduction: 120, netProduction: 100, adjustments: -20, writeOffs: -7, source: 'sqlite' }, -20],
+  ['positive adjustments', { grossProduction: 100, netProduction: 105, adjustments: 5, writeOffs: -7, source: 'sqlite' }, 5],
+];
+
+test('trend, all offices and one office: write-offs never become adjustments; zero and signed values kept', async () => {
+  for (const scope of [{}, { applyOffices: [BRICK_ID] }]) {
+    for (const [label, prod, expected] of ADJ_CASES) {
+      const { rows, error } = trendOf(await render(current, { profile: OWNER, permissions: perms([]), ...scope, override: (name) => (
+        name === 'ascendApi.getProduction' ? prod : name === 'ascendApi.getCollections' ? FULL_COLL : undefined) }));
+      assert.equal(error, null, label);
+      assert.equal(rows.length, 12, label);
+      assert.ok(rows.every((x) => Object.is(x.adjustments, expected) && x.revenue === prod.netProduction), `${JSON.stringify(scope)} ${label}: ${rows[0]?.adjustments}`);
+    }
+  }
+});
+
+test('trend, two offices: write-offs never become adjustments; zero and signed values sum signed', async () => {
+  for (const [label, prod, expected] of ADJ_CASES) {
+    const { rows, error } = trendOf(await twoOfficeTrend(twoOffice(prod, FULL_COLL)));
+    assert.equal(error, null, label);
+    assert.equal(rows.length, 12, label);
+    // Brick answers FULL_PROD (adjustments -1); a missing Barnegat value makes the sum unavailable.
+    const sum = expected === null ? null : expected - 1;
+    assert.ok(rows.every((x) => Object.is(x.adjustments, sum)), `${label}: ${rows[0]?.adjustments}`);
+  }
+});
+
+test('trend control: the unpatched page shows write-offs in place of missing adjustments', { skip: !base && 'set FIN_BASE_REV to run' }, async () => {
+  const { rows } = trendOf(await render(base, { profile: OWNER, permissions: perms([]), override: (name) => (
+    name === 'ascendApi.getProduction' ? ADJ_CASES[0][1] : name === 'ascendApi.getCollections' ? FULL_COLL : undefined) }));
+  assert.ok(rows.length === 12 && rows.every((x) => x.adjustments === 20), 'the defect: write-offs displayed as the adjustment');
 });

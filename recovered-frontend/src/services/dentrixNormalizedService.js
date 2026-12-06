@@ -128,6 +128,19 @@ export const ALL_DENTRIX_OFFICES = [
   { officeId: '1c719b5b-fd77-4da8-a1b9-2209f1cea63e', officeName: 'Barnegat',      locationId: '14000000000434' },
 ];
 
+// Source contract: amounts arrive as JSON numbers, or as plain decimal strings
+// from older readers. Only a finite number or a plain decimal string is an
+// observation (a real 0 stays 0). Blank or whitespace-only strings, arrays,
+// booleans, objects, hex/octal/binary, Infinity and NaN are unavailable (null),
+// never coerced to 0 the way Number() would.
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+export const financialAmount = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string' || !DECIMAL.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
 export const fetchFinancialScatterPoints = async (trendData, officeIds = [], isCurrent = () => true) => {
   let scope;
   try { scope = resolveFinancialOfficeScope(officeIds); } catch {
@@ -151,11 +164,11 @@ export const fetchFinancialScatterPoints = async (trendData, officeIds = [], isC
       if (response?.error || response?.source !== 'supabase_expenses' ||
           response?.period?.startDate !== point.startDate || response?.period?.endDate !== point.endDate ||
           response?.filters?.locationId !== (officeId || 'all') ||
-          spend == null || spend === '' || !Number.isFinite(Number(spend))) {
+          financialAmount(spend) === null) {
         stopped = true;
         throw new Error('Marketing spend could not be verified for the selected dates and offices.');
       }
-      totals[index] += Number(spend);
+      totals[index] += financialAmount(spend);
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, worker));
@@ -176,22 +189,33 @@ export const fetchFinancialReportForOffices = async (method, startDate, endDate,
     return verified(await ascendApi[method](startDate, endDate, scope.all ? null : scope.locationIds[0]));
   }
   const rows = (await Promise.all(scope.locationIds.map(locationId => ascendApi[method](startDate, endDate, locationId)))).map(verified);
-  const sum = (keys, fallback) => rows.reduce((total, row) => {
-    const value = keys.map(key => row?.[key]).find(value => value != null) ?? fallback;
-    if (value == null || value === '' || !Number.isFinite(Number(value))) {
-      throw new Error('Financial report unavailable for one or more selected offices.');
+  if (rows.some(row => !row || typeof row !== 'object' || row.error)) {
+    throw new Error('Financial report unavailable for one or more selected offices.');
+  }
+  // Field by field: a total is reported only when every selected office
+  // reported that field. A field one office lacks is null (unavailable), never
+  // 0, and it does not take the other fields down with it. Each view decides
+  // which fields it requires.
+  const sum = (keys) => {
+    let total = 0;
+    for (const row of rows) {
+      const value = financialAmount(keys.map(key => row[key]).find(value => value != null));
+      if (value === null) return null;
+      total += value;
     }
-    return total + Number(value);
-  }, 0);
+    return total;
+  };
   // Aggregate signed source amounts; existing views apply their display rules afterward.
   return method === 'getProduction' ? {
     grossProduction: sum(['grossProduction']),
     netProduction: sum(['netProduction']),
-    // Signed: the source always returns adjustments; a missing value is unavailable, not 0.
+    // Signed: the source always returns adjustments; a missing value is unavailable, not 0,
+    // and never replaced by the unsigned writeOffs magnitude.
     adjustments: sum(['adjustments']),
   } : {
     insuranceCollections: sum(['insuranceCollections', 'insurance_collections']),
     patientCollections: sum(['patientCollections', 'patient_collections']),
+    // Never derived from the components: the source total is ABS(SUM) and the sign is withheld.
     totalCollections: sum(['totalCollections', 'total_collections', 'collections']),
   };
 };
@@ -234,11 +258,11 @@ const fetchSelectedFinancialMetrics = async (params, kind) => {
     throw new Error('Financial metrics unavailable for one or more selected offices. Please retry.');
   }
   const number = (row, keys, fallback) => {
-    const value = keys.map(key => row?.[key]).find(value => value != null) ?? fallback;
-    if (value === '' || value == null || !Number.isFinite(Number(value))) {
+    const value = financialAmount(keys.map(key => row?.[key]).find(value => value != null) ?? fallback);
+    if (value === null) {
       throw new Error('Financial metrics incomplete for one or more selected offices. Please retry.');
     }
-    return Number(value);
+    return value;
   };
   const result = {};
   for (const key of Object.keys(rows[0])) {
