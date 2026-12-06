@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { clinicalFinancialPermission } from '../config/clinicalAccess';
 
 const personalResourcePermissions = new Set([
   'inventory:edit',
@@ -39,6 +40,17 @@ function canReviewInsurance(userId) {
     pendingReviews.set(userId, request);
   }
   return pendingReviews.get(userId);
+}
+
+const pendingFinanceAccess = new Map();
+function regionalFinanceAccess(id) {
+  if (!pendingFinanceAccess.has(id)) {
+    const pending = Promise.resolve(supabase.rpc('regional_finance_report_access'))
+      .then(({data,error}) => error || typeof data !== 'boolean' ? null : data, () => null)
+      .finally(() => pendingFinanceAccess.delete(id));
+    pendingFinanceAccess.set(id,pending);
+  }
+  return pendingFinanceAccess.get(id);
 }
 
 /**
@@ -83,9 +95,11 @@ const useRolePermissions = () => {
       data?.forEach((row) => {
         map[row?.permission] = row?.enabled;
       });
-      if (role === 'staff') {
+      if (role === 'staff' || role === 'regional_clinical_manager') {
         const purchasing = await supabase.from('purchasing_record_admins').select('user_id').eq('user_id', userProfile.id).maybeSingle();
         if (purchasing.data) map['purchasing.records.manage'] = true;
+      }
+      if (role === 'staff') {
         const grants = await supabase.from('staff_workflow_grants').select('permission').eq('user_id', userProfile.id);
         if (!grants.error) grants.data.forEach(({permission}) => {map[permission] = true;});
       }
@@ -93,6 +107,8 @@ const useRolePermissions = () => {
         const payroll = await supabase.from('named_payroll_permissions').select('permission').eq('user_id', userProfile.id);
         if (!payroll.error) payroll.data.forEach(({permission}) => {map[permission] = true;});
       }
+      map['finance.regional_reports.view'] = role === 'regional_manager' && userProfile.is_active && userProfile.is_approved && userProfile.status === 'Active'
+        ? await regionalFinanceAccess(userProfile.id) : false;
       if (sequence !== request.current) return;
       setPermissionsMap(map);
     } catch (err) {
@@ -101,7 +117,7 @@ const useRolePermissions = () => {
     } finally {
       if (sequence === request.current) setLoading(false);
     }
-  }, [userProfile?.id, userProfile?.role]);
+  }, [userProfile?.id, userProfile?.role, userProfile?.is_active, userProfile?.is_approved, userProfile?.status]);
 
   useEffect(() => {
     loadPermissions();
@@ -115,6 +131,8 @@ const useRolePermissions = () => {
    */
   const hasPermission = useCallback(
     (permissionKey) => {
+      // The clinical role never gets financial report capabilities (approved QA decision).
+      if (userProfile?.role === 'regional_clinical_manager' && clinicalFinancialPermission(permissionKey)) return false;
       if (permissionKey === 'resources.inventory.assigned_scans') return hasPersonalResources;
       if (hasPersonalResources && personalResourcePermissions.has(permissionKey)) return true;
       if (permissionKey === 'insurance.daily.review') return !!permissionsMap[permissionKey];
