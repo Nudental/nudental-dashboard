@@ -58,3 +58,12 @@ Append one entry per completed task or schema change. Use ISO timestamps with ti
 - Branch `codex/qa-notice-scheduler-rehearsal` targets `main` as a separate draft for Claude’s review.
 - Added a [local scheduler and HTTP receiver rehearsal](../tools/scheduled-notices-rehearsal/README.md). A fresh PostgreSQL 17.6 cluster ran the proposed binding and cancellation checks, with four loopback canary acknowledgements and zero provider deliveries. Three original SQL command hashes matched. Payroll used a labeled fixture, and hosted extension parity is pending.
 - The [verification receipt](../tools/scheduled-notices-rehearsal/rehearsal-receipt.json) records nine passing tests, no failures, and scratch cluster teardown. No hosted schedule or delivery policy was changed.
+
+## 2026-12-06T02:44:57Z — Codex — durable canary receipts for scheduled notices
+
+- Branch `codex/qa-notice-durable-receipts` is stacked on [draft PR #18](https://github.com/Nudental/nudental-dashboard/pull/18) for independent review. The [isolated rehearsal](../tools/scheduled-notices-rehearsal/README.md) now verifies a signed receiver receipt before clearing a scheduled occurrence.
+- Twelve tests passed on a disposable PostgreSQL 17.6 instance. Lost acknowledgements, a receiver restart, concurrent duplicates and a replayed receipt were exercised. The three tracked registrations were loaded with delivery disabled. Payroll remains fixture-only. Credentials, schedules and providers in hosted environments were untouched.
+
+## 2026-12-06T02:59:37Z — Codex — verify both archived scheduled receiver sets
+
+- On branch `codex/qa-notice-durable-receipts`, [PR #26](https://github.com/Nudental/nudental-dashboard/pull/26) validates complete three-receiver sets for both archived releases. The independent isolated run loaded the actual registrations from each source family. Two mixed sets and three modified inputs were rejected before registration. All 13 tests passed with zero provider deliveries. [Rehearsal receipt](../tools/scheduled-notices-rehearsal/rehearsal-receipt.json)

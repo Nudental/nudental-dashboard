@@ -41,3 +41,11 @@ BEGIN
 END;
 $function$;
 REVOKE ALL ON FUNCTION net.http_post(text,jsonb,jsonb) FROM PUBLIC;
+
+-- Receiver-side idempotency boundary. A fresh HTTP transport may only acknowledge an accepted occurrence.
+CREATE TABLE rehearsal.receiver_receipt (
+  kind text NOT NULL REFERENCES rehearsal.job(kind),
+  scheduled_at timestamptz NOT NULL,
+  id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+  PRIMARY KEY (kind, scheduled_at)
+);
